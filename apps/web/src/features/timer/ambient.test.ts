@@ -1,11 +1,13 @@
 import { expect, it } from 'vitest';
 import { noiseLoop, readAmbient } from './ambient';
 
-it('reads a saved choice and falls back to silence', () => {
-  expect(readAmbient('{"kind":"rain","volume":0.3}')).toEqual({ kind: 'rain', volume: 0.3 });
-  expect(readAmbient('{"kind":"other","volume":9}')).toEqual({ kind: 'off', volume: 1 });
-  expect(readAmbient(null)).toEqual({ kind: 'off', volume: 0.5 });
-  expect(readAmbient('broken')).toEqual({ kind: 'off', volume: 0.5 });
+it('reads a saved mix, including one sound from the first version', () => {
+  expect(readAmbient('{"rain":0.3,"waves":0.8}')).toEqual({ rain: 0.3, waves: 0.8 });
+  expect(readAmbient('{"kind":"rain","volume":0.3}')).toEqual({ rain: 0.3 });
+  expect(readAmbient('{"kind":"off","volume":0.3}')).toEqual({});
+  expect(readAmbient('{"other":1,"white":9,"brown":"loud"}')).toEqual({ white: 1 });
+  expect(readAmbient(null)).toEqual({});
+  expect(readAmbient('broken')).toEqual({});
 });
 
 it('makes noise that neither clips nor jumps where it loops', () => {

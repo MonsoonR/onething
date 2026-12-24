@@ -1,9 +1,11 @@
 import type { DailyTask, FocusSession, Settings, Task } from '@kaoyan/contracts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Brand } from './components/Brand';
 import { Modal } from './components.jsx';
 import { InvitationManagement } from './features/admin/InvitationManagement';
 import { AuthExperience } from './features/auth/AuthExperience';
 import { NowPage } from './features/now/NowPage';
+import { plannedSeconds } from './features/now/plan';
 import { findLeftovers, remainingTarget } from './features/now/leftovers';
 import { useReplicaData } from './features/replicas/use-replica-data';
 import { ReviewPage } from './features/review/ReviewPage';
@@ -16,7 +18,7 @@ import { useAmbient } from './features/timer/ambient';
 import { planBreak } from './features/timer/auto-break';
 import { useTimerCompletion } from './features/timer/use-timer-completion';
 import { useTimerState } from './features/timer/use-timer-state';
-import { DEFAULT_SETTINGS, getDateKey, getDurations, parseQuickTask } from './model.js';
+import { DEFAULT_SETTINGS, getDateKey, getIsoDateKey, getDurations, parseQuickTask } from './model.js';
 import { RuntimeProvider, useRuntime, useRuntimeSnapshot } from './runtime/runtime-context';
 
 type Route = 'now' | 'review' | 'settings' | 'invites';
@@ -184,11 +186,16 @@ function AppContent() {
     setEditor(null);
     void run(() => kind === 'daily' ? queue.deleteDailyTask(item.id) : queue.deleteTask(item.id), '已删除');
   };
+  const groupOf = (item: DailyTask) => todayTasks.filter((task) =>
+    (task.status === 'completed') === (item.status === 'completed'));
   const moveEdited = (direction: -1 | 1) => {
     if (editor?.kind !== 'daily') return;
+    // Open and finished tasks are listed apart, so a step goes past the neighbour the person sees.
+    const listed = groupOf(editor.item);
+    const neighbour = listed[listed.findIndex((task) => task.id === editor.item.id) + direction];
     const from = todayTasks.findIndex((task) => task.id === editor.item.id);
-    const to = from + direction;
-    if (from < 0 || to < 0 || to >= todayTasks.length) return;
+    if (from < 0 || !neighbour) return;
+    const to = todayTasks.indexOf(neighbour);
     const ordered = [...todayTasks];
     ordered.splice(to, 0, ...ordered.splice(from, 1));
     void run(async () => {
@@ -222,7 +229,7 @@ function AppContent() {
 
   const isAdmin = session?.user.role === 'admin';
   const nav = <header className="top-nav">
-    <strong className="wordmark">一事</strong>
+    <Brand />
     <nav aria-label="主要导航">{NAV.map(([key, label]) => <a
       key={key}
       href={`#/${key}`}
@@ -249,6 +256,13 @@ function AppContent() {
       '50-10': getDurations(effective, '50-10').focus,
       custom: getDurations(effective, 'custom').focus,
     }}
+    planned={plannedSeconds(
+      todayTasks,
+      (preset) => getDurations(effective, preset),
+      effective.longBreakInterval,
+      sessions.filter((session) => session.phase === 'focus' && session.result === 'completed' &&
+        getIsoDateKey(session.startedAt) === today).length,
+    )}
     leftovers={leftovers}
     onSelect={(task) => setSelectedId(task.id)}
     onPreset={(task, preset) => { setSelectedId(task.id); void run(() => queue.updateDailyTask(task.id, { timerPreset: preset })); }}
@@ -309,7 +323,7 @@ function AppContent() {
         onSave={saveEditor}
         onCancel={() => setEditor(null)}
         onDelete={editor.item ? removeEdited : undefined}
-        onMove={editor.kind === 'daily' && todayTasks.length > 1 ? moveEdited : undefined}
+        onMove={editor.kind === 'daily' && groupOf(editor.item).length > 1 ? moveEdited : undefined}
       /> : null}
     </Modal>
     {toastState ? <div className={toastState.error ? 'toast toast--error' : 'toast'} role={toastState.error ? 'alert' : 'status'}>{toastState.message}</div> : null}

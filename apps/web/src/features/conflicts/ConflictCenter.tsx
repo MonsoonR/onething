@@ -1,7 +1,8 @@
 import type { Conflict, ConflictResolution } from '@kaoyan/contracts';
-import { GitMerge, ShieldAlert } from 'lucide-react';
+import { ShieldAlert } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Modal } from '../../components.jsx';
+import { Block } from '../../components/Block';
 import { subjectLabel } from '../../model.js';
 import { useRuntime, useRuntimeSnapshot } from '../../runtime/runtime-context';
 import { cacheConflicts } from '../../sync/conflicts';
@@ -93,14 +94,11 @@ export function ConflictCenter({ conflicts }: { conflicts: Conflict[] }) {
     } finally { setBusy(false); }
   };
 
+  if (!conflicts.length) return null;
   return (
-    <section className="settings-section conflict-center">
-      <div className="settings-card__title">
-        <div><h2>数据需要处理</h2><p>{openCount ? `${openCount} 项学习记录需要确认。` : '所有学习记录状态一致。'}</p></div>
-        <GitMerge />
-      </div>
+    <Block title="数据需要处理" note={openCount ? `${openCount} 项学习记录需要确认。` : '都处理好了。'}><div className="card">
       {notice ? <p className="form-success" role="status">{notice}</p> : null}
-      {conflicts.length ? <div className="conflict-list">
+      <div className="conflict-list">
         {conflicts.map((conflict) => (
           <article className="conflict-row" key={conflict.id}>
             <ShieldAlert size={20} />
@@ -114,7 +112,7 @@ export function ConflictCenter({ conflicts }: { conflicts: Conflict[] }) {
             {conflict.status === 'open' ? <button className="button button--outline button--small" type="button" onClick={() => setSelected(conflict)}>查看并解决</button> : null}
           </article>
         ))}
-      </div> : <p className="empty-copy">当前没有需要处理的数据。</p>}
+      </div>
       <Modal open={Boolean(selected)} title={selected ? TYPE_LABELS[selected.conflictType] : '处理数据差异'} onClose={() => !busy && setSelected(null)} size="medium">
         {selected ? <>
           <p className="dialog-copy">部分学习记录存在差异，请选择需要保留的内容。</p>
@@ -136,6 +134,6 @@ export function ConflictCenter({ conflicts }: { conflicts: Conflict[] }) {
           </div>
         </> : null}
       </Modal>
-    </section>
+    </div></Block>
   );
 }

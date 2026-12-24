@@ -1,15 +1,16 @@
 import type { DailyTask, FocusSession } from '@kaoyan/contracts';
 import { Check, Library as LibraryIcon, MoreHorizontal, PencilLine, Play, RotateCw, SkipForward } from 'lucide-react';
-import { useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
+import { Brand } from '../../components/Brand';
 import { PRESETS, formatDuration } from '../../model.js';
 import type { OfflineOperationQueue } from '../../sync/queue';
 import { Glints, Scene } from './Scene';
-import { AmbientIcon, AmbientPicker } from '../timer/AmbientPicker';
+import { AmbientPicker, describeMix } from '../timer/AmbientPicker';
 import { DockButton } from '../timer/DockButton';
 import { TimerControls } from '../timer/TimerControls';
 import { TimerIssue } from '../timer/TimerIssue';
 import { prepareSound } from '../timer/alerts';
-import { AMBIENT_SOUNDS, type AmbientChoice } from '../timer/ambient';
+import type { AmbientMix } from '../timer/ambient';
 import type { TimerStateSnapshot } from '../timer/use-timer-state';
 
 type Preset = DailyTask['timerPreset'];
@@ -19,20 +20,22 @@ function clockOf(seconds: number): string {
 }
 
 export function NowPage({
-  nav, notice, ambient, onAmbient, todayTasks, current, sessions, timerState, queue, offline, focusSeconds,
+  nav, notice, ambient, onAmbient, todayTasks, current, sessions, timerState, queue, offline, focusSeconds, planned,
   leftovers, onSelect, onPreset, onStart, onBreakAgain, onBreakDone, onBreakSkip, onExit, onToggle,
   onQuickAdd, onPark, onEdit, onOpenLibrary, onCarry, onDismissLeftovers, onMessage,
 }: {
   nav: ReactNode;
   notice: ReactNode;
-  ambient: AmbientChoice;
-  onAmbient: (choice: AmbientChoice) => void;
+  ambient: AmbientMix;
+  onAmbient: (mix: AmbientMix) => void;
   todayTasks: readonly DailyTask[];
   current: DailyTask | null;
   sessions: readonly FocusSession[];
   timerState: TimerStateSnapshot;
   queue: OfflineOperationQueue;
   offline: boolean;
+  /** Seconds of focus and breaks until today's list is done. */
+  planned: number;
   /** Focus length of each preset, in seconds. */
   focusSeconds: Record<Preset, number>;
   leftovers: { label: string; tasks: DailyTask[] } | null;
@@ -62,8 +65,10 @@ export function NowPage({
     session.phase === 'focus' && session.dailyTaskId === id ? sum + session.effectiveSeconds : sum, 0);
   const total = todayTasks.reduce((sum, task) => sum + spent(task.id), 0);
   const title = timer && 'taskTitle' in timer ? timer.taskTitle : current?.title;
-  const allDone = todayTasks.length > 0 && todayTasks.every((task) => task.status === 'completed');
-  const soundName = AMBIENT_SOUNDS.find(([kind]) => kind === ambient.kind)![1];
+  const open = todayTasks.filter((task) => task.status !== 'completed');
+  const finished = todayTasks.filter((task) => task.status === 'completed');
+  const allDone = todayTasks.length > 0 && open.length === 0;
+  const sound = describeMix(ambient);
   const level = timer ? Math.max(0, Math.min(1, remainingMs / (timer.plannedSeconds * 1_000))) : 1;
   const kicker = !timer ? current ? '现在做这一件' : allDone ? '今天的事都做完了' : '从一件事开始'
     : ending ? offline ? '已存在本机，联网后会记录' : '正在保存'
@@ -73,8 +78,8 @@ export function NowPage({
   return <div className={timer ? 'now now--running' : 'now'}>
     <main className={resting ? 'field field--rest' : 'field'} style={{ '--level': level } as CSSProperties}>
       <div className="field__sky">
-      <Scene sound={timer && !resting ? ambient.kind : 'off'} still={paused} />
-      {timer ? <header className="field__top"><strong className="wordmark">一事</strong></header> : nav}
+      <Scene sounds={timer && !resting ? ambient : {}} still={paused} />
+      {timer ? <header className="field__top"><Brand /></header> : nav}
       <section className="field__body" aria-label={timer ? '当前计时器' : '准备专注'}>
         <p className="field__kicker" role="status">{kicker}</p>
         <h1>{title ?? (allDone ? '写下新的一件，或者就到这里' : '写下今天要做的第一件事')}</h1>
@@ -114,9 +119,9 @@ export function NowPage({
                   onResume={() => { prepareSound(); return queue.resumeTimer(timer.id); }}
                   onExit={onExit}
                   before={<DockButton
-                    icon={<AmbientIcon kind={ambient.kind} size={21} />}
-                    label={ambient.kind === 'off' ? '声音' : soundName}
-                    aria-label={`声音：${soundName}`}
+                    icon={sound.icon}
+                    label={sound.label}
+                    aria-label={`声音：${sound.detail}`}
                     aria-expanded={panel === 'sound'}
                     onClick={() => setPanel(panel === 'sound' ? null : 'sound')}
                   />}
@@ -128,32 +133,37 @@ export function NowPage({
                   />}
                 />
                 {panel ? <div className="panel" onKeyDown={(event) => { if (event.key === 'Escape') setPanel(null); }}>{panel === 'sound'
-                  ? <AmbientPicker choice={ambient} onChange={onAmbient} />
-                  : <LineForm autoFocus label="记下别的事" placeholder="想到别的事？先记下来" action="记下" onSubmit={async (text) => {
+                  ? <AmbientPicker mix={ambient} onChange={onAmbient} />
+                  : <><h2>记一笔</h2><LineForm autoFocus label="记下别的事" placeholder="想到别的事？先记下来" action="记下" onSubmit={async (text) => {
                     const saved = await onPark(text);
                     if (saved) setPanel(null);
                     return saved;
-                  }} />}</div> : null}
+                  }} /></>}</div> : null}
               </>}
       </section>
     </main>
     {!timer ? <aside className="today">
-      <header><h2>今天</h2>{total ? <span>已专注 {formatDuration(total)}</span> : null}</header>
-      <LineForm label="添加今天要做的事" placeholder="还要做什么？写下来按回车" action="添加" onSubmit={onQuickAdd} />
-      <p className="muted today__hint">加上 #科目 可以分类，例如：阅读两篇 #英语</p>
-      <ul className="tasks">{todayTasks.map((task) => {
-        const done = task.status === 'completed';
-        const seconds = spent(task.id);
-        const meta = [
-          seconds ? formatDuration(seconds) : '',
-          task.pomodoroTarget > 1 ? `${task.pomodoroCompleted}/${task.pomodoroTarget}` : '',
-        ].filter(Boolean).join(' · ');
-        return <li key={task.id} className={['task', done ? 'task--done' : '', current?.id === task.id ? 'task--current' : ''].join(' ')}>
-          <button className="task__check" type="button" role="checkbox" aria-checked={done} aria-label={`完成：${task.title}`} onClick={() => onToggle(task)}><i>{done ? <Check size={15} strokeWidth={3} /> : null}</i></button>
-          <button className="task__pick" type="button" disabled={done} aria-pressed={current?.id === task.id} onClick={() => onSelect(task)}><span>{task.title}</span>{meta ? <small>{meta}</small> : null}</button>
-          <button className="icon-button" type="button" aria-label={`编辑：${task.title}`} onClick={() => onEdit(task)}><MoreHorizontal size={18} /></button>
-        </li>;
-      })}</ul>
+      <header><h2>今天</h2><p>{total ? <span>已专注 {formatDuration(total)}</span> : null}{planned ? <FinishTime seconds={planned} /> : null}</p></header>
+      <div className="today__add">
+        <LineForm label="添加今天要做的事" placeholder="还要做什么？写下来按回车" action="添加" onSubmit={onQuickAdd} />
+        <p className="muted today__hint">加上 #科目 可以分类，例如：阅读两篇 #英语</p>
+      </div>
+      {([['要做的', open], ['做完了', finished]] as const).map(([name, tasks]) => tasks.length ? <section className="tasks" key={name}>
+        <h3>{name} · {tasks.length}</h3>
+        <ul>{tasks.map((task) => {
+          const done = task.status === 'completed';
+          const seconds = spent(task.id);
+          const meta = [
+            seconds ? formatDuration(seconds) : '',
+            task.pomodoroTarget > 1 ? `${task.pomodoroCompleted}/${task.pomodoroTarget}` : '',
+          ].filter(Boolean).join(' · ');
+          return <li key={task.id} className={['task', done ? 'task--done' : '', current?.id === task.id ? 'task--current' : ''].join(' ')}>
+            <button className="task__check" type="button" role="checkbox" aria-checked={done} aria-label={`完成：${task.title}`} onClick={() => onToggle(task)}><i>{done ? <Check size={15} strokeWidth={3} /> : null}</i></button>
+            <button className="task__pick" type="button" disabled={done} aria-pressed={current?.id === task.id} onClick={() => onSelect(task)}><span>{task.title}</span>{meta ? <small>{meta}</small> : null}</button>
+            <button className="icon-button" type="button" aria-label={`编辑：${task.title}`} onClick={() => onEdit(task)}><MoreHorizontal size={18} /></button>
+          </li>;
+        })}</ul>
+      </section> : null)}
       <button className="button button--ghost today__library" type="button" onClick={onOpenLibrary}><LibraryIcon size={17} />从任务库添加</button>
       {leftovers ? <section className="leftovers" aria-label="没做完的任务">
         <p>{leftovers.label}剩下 {leftovers.tasks.length} 件没做完</p>
@@ -162,6 +172,19 @@ export function NowPage({
       </section> : null}
     </aside> : null}
   </div>;
+}
+
+/** When the list would be done if the person started now. Past midnight, how long it takes. */
+function FinishTime({ seconds }: { seconds: number }) {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const end = new Date(now.getTime() + seconds * 1_000);
+  return <span>{end.toDateString() === now.toDateString()
+    ? `现在开始，约 ${end.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })} 做完`
+    : `还要约 ${formatDuration(seconds)}`}</span>;
 }
 
 function BreakActions({ onAgain, onDone, onSkip, completed }: {

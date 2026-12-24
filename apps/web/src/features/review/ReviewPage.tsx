@@ -53,6 +53,8 @@ export function ReviewPage({ sessions }: { sessions: readonly FocusSession[] }) 
       <p>{week.completed} 段完整专注{offset !== 0 && previous.totalSeconds && Math.abs(change) >= 60
         ? `，比前一周${change > 0 ? '多' : '少'} ${formatDuration(Math.abs(change))}` : ''}</p>
     </header>
+    <div className="review__columns">
+    <section className="card" aria-label="每天专注多久">
     <div className="week-nav">
       <button className="icon-button" type="button" aria-label="前一周" onClick={() => move(offset - 1)}><ChevronLeft size={20} /></button>
       <span>{dayTitle(week.days[0]!.key).replace(/星期.*/, '')} 至 {dayTitle(week.days[6]!.key).replace(/星期.*/, '')}</span>
@@ -71,8 +73,9 @@ export function ReviewPage({ sessions }: { sessions: readonly FocusSession[] }) 
       <i style={{ height: `${day.seconds / max * 100}%` }} />
       <span>{NAMES[index]}</span>
     </button>)}</div>
-    <p className="week__unit">单位：{inHours ? '小时' : '分钟'}。点某一天看当天记录。</p>
-    <section className="review__section">
+    <p className="muted week__unit">单位：{inHours ? '小时' : '分钟'}。点某一天看当天记录。</p>
+    </section>
+    <section className="card">
       <h2>{dayTitle(selected)}</h2>
       {daySessions.length ? <ol className="timeline">{daySessions.map((session) => <li key={session.id}>
         <time>{time.format(new Date(session.startedAt))}–{time.format(new Date(session.endedAt))}</time>
@@ -83,9 +86,10 @@ export function ReviewPage({ sessions }: { sessions: readonly FocusSession[] }) 
         <span>{formatDuration(session.effectiveSeconds)}</span>
       </li>)}</ol> : <p className="muted">这一天没有专注记录。</p>}
     </section>
+    </div>
     {week.totalSeconds ? <div className="review__columns">
-      <section><h2>时间花在哪</h2><Bars rows={week.subjects} format={formatDuration} tone="focus" /></section>
-      <section><h2>什么打断了你</h2>{week.interruptions.length
+      <section className="card"><h2>时间花在哪</h2><Bars rows={week.subjects} format={formatDuration} tone="focus" /></section>
+      <section className="card"><h2>什么打断了你</h2>{week.interruptions.length
         ? <Bars rows={week.interruptions} format={(value) => `${value} 次`} tone="rest" />
         : <p className="muted">这一周没有被打断。</p>}</section>
     </div> : null}

@@ -48,7 +48,7 @@ test('a focus session ends on any page, rings, and rolls into one shared break',
   await a.getByRole('button', { name: '做完了，换下一件' }).click();
   await expect(a.getByRole('checkbox', { name: '完成：一分钟专注' })).toBeChecked();
   await expect(a.getByRole('heading', { level: 1 })).toHaveText('下一件事');
-  await expect(a.locator('.tasks')).toContainText('回电话');
+  await expect(a.locator('.today')).toContainText('回电话');
   await sync(b);
   await expect(b.getByRole('timer')).toHaveCount(0);
   await contextA.close();

@@ -1,24 +1,44 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { soundContext } from './alerts';
 
 export const AMBIENT_SOUNDS = [
-  ['off', '静音'], ['white', '白噪音'], ['rain', '雨声'], ['waves', '海浪'], ['brown', '低鸣'],
+  ['rain', '雨声'], ['waves', '海浪'], ['white', '白噪音'], ['brown', '低鸣'],
 ] as const;
 export type AmbientKind = typeof AMBIENT_SOUNDS[number][0];
-export type AmbientChoice = { kind: AmbientKind; volume: number };
+/** The volume of every sound that is on. Several can play together. */
+export type AmbientMix = Partial<Record<AmbientKind, number>>;
+
+export const DEFAULT_VOLUME = 0.5;
+export const MIN_VOLUME = 0.05;
 
 const KEY = 'onething-ambient';
 const LOOP_SECONDS = 12;
 const SEAM_SECONDS = 0.5;
 const FADE_SECONDS = 0.4;
 
-export function readAmbient(raw: string | null): AmbientChoice {
+export function readAmbient(raw: string | null): AmbientMix {
   try {
-    const value = JSON.parse(raw ?? '') as Partial<AmbientChoice>;
-    const kind = AMBIENT_SOUNDS.find(([key]) => key === value.kind)?.[0] ?? 'off';
-    const volume = Number.isFinite(value.volume) ? Math.min(1, Math.max(0, value.volume!)) : 0.5;
-    return { kind, volume };
-  } catch { return { kind: 'off', volume: 0.5 }; }
+    const value = JSON.parse(raw ?? '') as Record<string, unknown>;
+    // The first version stored one sound as { kind, volume }.
+    const saved = typeof value.kind === 'string' ? { [value.kind]: value.volume } : value;
+    return Object.fromEntries(AMBIENT_SOUNDS.flatMap(([kind]) => {
+      const volume = saved[kind];
+      return typeof volume === 'number' && Number.isFinite(volume)
+        ? [[kind, Math.min(1, Math.max(MIN_VOLUME, volume))]] : [];
+    }));
+  } catch { return {}; }
+}
+
+/** Every sound goes through one limiter, so a full mix does not distort. */
+const outputs = new WeakMap<AudioContext, AudioNode>();
+function outputOf(context: AudioContext): AudioNode {
+  let output = outputs.get(context);
+  if (!output) {
+    output = context.createDynamicsCompressor();
+    output.connect(context.destination);
+    outputs.set(context, output);
+  }
+  return output;
 }
 
 /**
@@ -44,11 +64,11 @@ export function noiseLoop(rate: number, color: 'white' | 'brown', random = Math.
 }
 
 /** Starts a sound and returns the function that fades it out. */
-function play(context: AudioContext, kind: Exclude<AmbientKind, 'off'>, volume: number) {
+function play(context: AudioContext, kind: AmbientKind, volume: number) {
   const master = context.createGain();
   master.gain.setValueAtTime(0, context.currentTime);
   master.gain.setTargetAtTime(volume, context.currentTime, FADE_SECONDS / 3);
-  master.connect(context.destination);
+  master.connect(outputOf(context));
   const nodes: AudioScheduledSourceNode[] = [];
   const noise = (color: 'white' | 'brown', level: number, filter?: [BiquadFilterType, number]) => {
     const data = noiseLoop(context.sampleRate, color);
@@ -99,25 +119,36 @@ function play(context: AudioContext, kind: Exclude<AmbientKind, 'off'>, volume: 
   };
 }
 
-/** Plays the chosen sound while `playing`. The choice stays on this device. */
+/** Plays the chosen sounds while `playing`. The mix stays on this device. */
 export function useAmbient(playing: boolean) {
-  const [choice, setChoice] = useState<AmbientChoice>(() => {
-    try { return readAmbient(globalThis.localStorage?.getItem(KEY) ?? null); } catch { return readAmbient(null); }
+  const [mix, setMix] = useState<AmbientMix>(() => {
+    try { return readAmbient(globalThis.localStorage?.getItem(KEY) ?? null); } catch { return {}; }
   });
-  const [sound, setSound] = useState<ReturnType<typeof play> | null>(null);
-  const { kind, volume } = choice;
+  const running = useRef(new Map<AmbientKind, ReturnType<typeof play>>());
   useEffect(() => {
-    if (!playing || kind === 'off') return;
-    const context = soundContext();
-    if (!context) return;
-    const started = play(context, kind, 0);
-    setSound(started);
-    return () => { started.stop(); setSound(null); };
-  }, [kind, playing]);
-  useEffect(() => { sound?.setVolume(volume); }, [sound, volume]);
-  const change = useCallback((next: AmbientChoice) => {
-    setChoice(next);
+    for (const [kind] of AMBIENT_SOUNDS) {
+      const volume = playing ? mix[kind] : undefined;
+      const sound = running.current.get(kind);
+      if (volume === undefined) {
+        sound?.stop();
+        running.current.delete(kind);
+      } else if (sound) sound.setVolume(volume);
+      else {
+        const context = soundContext();
+        if (context) running.current.set(kind, play(context, kind, volume));
+      }
+    }
+  }, [mix, playing]);
+  useEffect(() => {
+    const sounds = running.current;
+    return () => {
+      sounds.forEach((sound) => sound.stop());
+      sounds.clear();
+    };
+  }, []);
+  const change = useCallback((next: AmbientMix) => {
+    setMix(next);
     try { globalThis.localStorage?.setItem(KEY, JSON.stringify(next)); } catch { /* Kept until reload. */ }
   }, []);
-  return [choice, change] as const;
+  return [mix, change] as const;
 }

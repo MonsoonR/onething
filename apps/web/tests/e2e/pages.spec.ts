@@ -51,8 +51,8 @@ test('every page works at every size', async ({ browser, page }, testInfo) => {
   await page.getByRole('button', { name: '取消' }).click();
   await expect.poll(async () => {
     const names = await page.locator('.task').allTextContents();
-    return names.findIndex((name) => name.includes('超长任务')) -
-      names.findIndex((name) => name.includes('改初稿'));
+    return names.findIndex((name) => name.includes(long)) -
+      names.findIndex((name) => name.includes(`改初稿 ${suffix}`));
   }).toBe(1);
   await page.getByRole('checkbox', { name: `完成：改初稿 ${suffix}` }).click();
   await expect(page.getByRole('checkbox', { name: `完成：改初稿 ${suffix}` })).toBeChecked();
@@ -68,8 +68,11 @@ test('every page works at every size', async ({ browser, page }, testInfo) => {
   await page.getByRole('button', { name: '声音：静音' }).click();
   await page.getByRole('button', { name: '雨声', exact: true }).click();
   await expect.poll(loops).toBe(2);
-  await page.getByLabel('环境音音量').fill('0.3');
-  expect(await loops()).toBe(2);
+  await page.getByRole('button', { name: '海浪', exact: true }).click();
+  await expect.poll(loops).toBe(4);
+  await page.getByLabel('海浪音量').fill('0.3');
+  await expect(page.getByLabel('雨声音量')).toHaveValue('0.5');
+  expect(await loops()).toBe(4);
   await capture(page, testInfo, '05-focus');
   const sky = () => page.locator('.field').evaluate((field) => getComputedStyle(field).backgroundColor);
   const day = await sky();
@@ -102,7 +105,7 @@ test('every page works at every size', async ({ browser, page }, testInfo) => {
 
   await page.getByRole('link', { name: '设置' }).click();
   await expect(page.getByRole('heading', { name: '账号与设备' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: '数据需要处理' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '数据需要处理' })).toHaveCount(0);
   await page.getByRole('button', { name: /重命名：/ }).first().click();
   await page.getByLabel('设备名称').fill('测试设备');
   await page.getByRole('button', { name: '保存', exact: true }).click();

@@ -4,7 +4,7 @@ import { VitePWA, type VitePWAOptions } from 'vite-plugin-pwa';
 
 export const pwaOptions: Partial<VitePWAOptions> = {
   registerType: 'prompt',
-  includeAssets: ['logo.svg', 'favicon.svg', 'icons/*.svg'],
+  includeAssets: ['favicon.svg', 'icons/*.{svg,png}'],
   manifest: {
     name: '一事',
     short_name: '一事',

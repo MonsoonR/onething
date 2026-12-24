@@ -1,6 +1,7 @@
 import { ChangePasswordRequestSchema, type Device } from '@kaoyan/contracts';
-import { KeyRound, Laptop, LogOut, Pencil, ShieldCheck } from 'lucide-react';
-import { type FormEvent, useCallback, useEffect, useId, useState } from 'react';
+import { ChevronDown, Laptop, LogOut, Pencil } from 'lucide-react';
+import { type FormEvent, useCallback, useEffect, useState } from 'react';
+import { Block } from '../../components/Block';
 import { useRuntime, useRuntimeSnapshot } from '../../runtime/runtime-context';
 import { AuthRequiredError, SyncClientError } from '../../sync/errors';
 
@@ -31,7 +32,6 @@ export function AccountPanel() {
   const [deviceName, setDeviceName] = useState('');
   const [passwords, setPasswords] = useState({ current: '', next: '', confirm: '' });
   const [passwordBusy, setPasswordBusy] = useState(false);
-  const statusId = useId();
   const reportError = (reason: unknown) => {
     if (reason instanceof AuthRequiredError ||
       (reason instanceof SyncClientError && reason.code === 'AUTH_REQUIRED'))
@@ -116,63 +116,69 @@ export function AccountPanel() {
   };
 
   return (
-    <section className="settings-section account-panel" aria-describedby={statusId}>
-      <div className="settings-card__title">
-        <div><h2>账号与设备</h2><p className="account-identity"><span className="account-identity__username">账号：{username ?? '当前用户'}</span>{session?.user.role === 'admin' ? <span className="role-label">管理员</span> : null}</p></div>
-        <ShieldCheck />
-      </div>
-      <div id={statusId} aria-live="polite">
+    <Block title="账号与设备" note="在哪些设备上登录过，都在这里。">
+      <div className="account-status" aria-live="polite">
         {notice ? <p className="form-success" role="status">{notice}</p> : null}
         {error ? <p className="form-error" role="alert">{error}</p> : null}
       </div>
-      {session ? (
-        <p className="account-session">
-          当前设备：<strong>{session.deviceName}</strong> · 登录有效期至 {formatTime(session.expiresAt)}
-        </p>
-      ) : (
-        <p className="account-session">当前无法联网。恢复网络并重新登录后，可查看设备列表。</p>
-      )}
-      <div className="device-list" aria-busy={loading}>
-        {devices.map((device) => (
-          <article className="device-row" key={device.id}>
-            <Laptop size={20} />
-            <div className="device-row__main">
-              {renaming === device.id ? (
-                <form className="inline-form" onSubmit={(event) => saveName(event, device.id)}>
-                  <label className="app-field"><span>设备名称</span><input
-                    autoFocus maxLength={100} required value={deviceName}
-                    onChange={(event) => setDeviceName(event.target.value)}
-                  /></label>
-                  <button className="button button--primary button--small" type="submit">保存</button>
-                  <button className="button button--ghost button--small" type="button" onClick={() => setRenaming(null)}>取消</button>
-                </form>
-              ) : (
-                <><strong>{device.name}{device.isCurrent ? '（当前设备）' : ''}</strong>
-                  <span>{device.browser} · {device.operatingSystem}</span>
-                  <small>首次登录 {formatTime(device.firstLoginAt)} · 最近活跃 {formatTime(device.lastActiveAt)}</small></>
-              )}
-            </div>
-            {renaming !== device.id ? <div className="device-row__actions">
-              <button className="icon-button" type="button" aria-label={`重命名：${device.name}`} onClick={() => { setRenaming(device.id); setDeviceName(device.name); }}><Pencil size={16} /></button>
-              {!device.isCurrent ? <button className="button button--danger-ghost button--small" type="button" onClick={() => revoke(device)}>退出设备</button> : null}
-            </div> : null}
-          </article>
-        ))}
-        {loading ? <p role="status">正在刷新设备…</p> : null}
-      </div>
-      <div className="account-actions">
-        <button className="button button--outline" type="button" onClick={logoutOthers} disabled={authMode !== 'authenticated'}>退出其他所有设备</button>
-        <button className="button button--danger-ghost" type="button" onClick={() => void runtime.logout()}><LogOut size={17} />退出当前设备</button>
-      </div>
-      <form className="password-form" onSubmit={changePassword}>
-        <div className="settings-card__title"><div><h3>修改密码</h3><p>修改后当前设备继续使用，其他设备需要重新登录。</p></div><KeyRound /></div>
-        <div className="form-grid">
-          <label className="app-field"><span>当前密码</span><input type="password" autoComplete="current-password" minLength={12} maxLength={128} required value={passwords.current} onChange={(event) => setPasswords({ ...passwords, current: event.target.value })} /></label>
-          <label className="app-field"><span>新密码</span><input type="password" autoComplete="new-password" minLength={12} maxLength={128} required value={passwords.next} onChange={(event) => setPasswords({ ...passwords, next: event.target.value })} /></label>
-          <label className="app-field"><span>确认新密码</span><input type="password" autoComplete="new-password" minLength={12} maxLength={128} required value={passwords.confirm} onChange={(event) => setPasswords({ ...passwords, confirm: event.target.value })} /></label>
+      <div className="card">
+        <div className="card__title">
+          <div>
+            <h3>{username ?? '当前用户'}{session?.user.role === 'admin' ? <span className="role-label">管理员</span> : null}</h3>
+            <p>{session
+              ? `登录有效期至 ${formatTime(session.expiresAt)}`
+              : '当前无法联网。恢复网络并重新登录后，可查看设备列表。'}</p>
+          </div>
+          <button className="button button--danger-ghost" type="button" onClick={() => void runtime.logout()}><LogOut size={17} />退出当前设备</button>
         </div>
-        <button className="button button--primary" type="submit" disabled={passwordBusy}>{passwordBusy ? '正在修改…' : '修改密码'}</button>
-      </form>
-    </section>
+      </div>
+      <div className="card">
+        <div className="card__title">
+          <h3>登录过的设备</h3>
+          <button className="button button--outline button--small" type="button" onClick={logoutOthers} disabled={authMode !== 'authenticated'}>退出其他所有设备</button>
+        </div>
+        <div className="device-list" aria-busy={loading}>
+          {[...devices].sort((left, right) => Number(right.isCurrent) - Number(left.isCurrent)).map((device) => (
+            <article className="device-row" key={device.id}>
+              <Laptop size={20} />
+              <div className="device-row__main">
+                {renaming === device.id ? (
+                  <form className="inline-form" onSubmit={(event) => saveName(event, device.id)}>
+                    <label className="app-field"><span>设备名称</span><input
+                      autoFocus maxLength={100} required value={deviceName}
+                      onChange={(event) => setDeviceName(event.target.value)}
+                    /></label>
+                    <button className="button button--primary button--small" type="submit">保存</button>
+                    <button className="button button--ghost button--small" type="button" onClick={() => setRenaming(null)}>取消</button>
+                  </form>
+                ) : (
+                  <><strong>{device.name}{device.isCurrent ? '（当前设备）' : ''}</strong>
+                    {device.name !== `${device.browser} · ${device.operatingSystem}` ? <span>{device.browser} · {device.operatingSystem}</span> : null}
+                    <small>最近活跃 {formatTime(device.lastActiveAt)}</small>
+                    <small>首次登录 {formatTime(device.firstLoginAt)}</small></>
+                )}
+              </div>
+              {renaming !== device.id ? <div className="device-row__actions">
+                <button className="icon-button" type="button" aria-label={`重命名：${device.name}`} onClick={() => { setRenaming(device.id); setDeviceName(device.name); }}><Pencil size={16} /></button>
+                {!device.isCurrent ? <button className="button button--danger-ghost button--small" type="button" onClick={() => revoke(device)}>退出设备</button> : null}
+              </div> : null}
+            </article>
+          ))}
+          {loading ? <p role="status">正在刷新设备…</p> : null}
+        </div>
+      </div>
+      <details className="card card--rows fold">
+        <summary><strong>修改密码</strong><ChevronDown size={18} aria-hidden="true" /></summary>
+        <form className="password-form" onSubmit={changePassword}>
+          <p className="muted">修改后当前设备继续使用，其他设备需要重新登录。</p>
+          <div className="form-grid">
+            <label className="app-field"><span>当前密码</span><input type="password" autoComplete="current-password" minLength={12} maxLength={128} required value={passwords.current} onChange={(event) => setPasswords({ ...passwords, current: event.target.value })} /></label>
+            <label className="app-field"><span>新密码</span><input type="password" autoComplete="new-password" minLength={12} maxLength={128} required value={passwords.next} onChange={(event) => setPasswords({ ...passwords, next: event.target.value })} /></label>
+            <label className="app-field"><span>确认新密码</span><input type="password" autoComplete="new-password" minLength={12} maxLength={128} required value={passwords.confirm} onChange={(event) => setPasswords({ ...passwords, confirm: event.target.value })} /></label>
+          </div>
+          <button className="button button--primary" type="submit" disabled={passwordBusy}>{passwordBusy ? '正在修改…' : '修改密码'}</button>
+        </form>
+      </details>
+    </Block>
   );
 }
