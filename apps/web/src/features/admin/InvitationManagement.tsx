@@ -76,8 +76,8 @@ export function InvitationManagement() {
     } catch { setError('复制失败，请手动选择并复制链接。'); }
   };
 
-  return <section className="page">
-    <header className="page-header"><div><h1>邀请管理</h1><p>为新用户创建一次性注册链接。</p></div></header>
+  return <main className="page">
+    <header className="page-header"><h1>邀请管理</h1><p>为新用户创建一次性注册链接。</p></header>
     <section className="panel invite-management">
       <section className="invite-section invite-create">
         <div className="section-title"><div><h2>创建邀请</h2><p>链接成功使用一次后会立即失效。</p></div><ShieldCheck /></div>
@@ -99,5 +99,5 @@ export function InvitationManagement() {
       <p className="dialog-copy">完整链接只会显示这一次，请立即复制并通过可信方式发送。</p>
       <div className="invite-link"><input readOnly aria-label="邀请链接" value={createdUrl ?? ''} /><button className="button button--primary" type="button" onClick={() => void copy()}><Clipboard size={16} />{copied ? '已复制' : '复制链接'}</button></div>
     </Modal>
-  </section>;
+  </main>;
 }

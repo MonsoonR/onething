@@ -139,7 +139,7 @@ export function AccountPanel() {
             <div className="device-row__main">
               {renaming === device.id ? (
                 <form className="inline-form" onSubmit={(event) => saveName(event, device.id)}>
-                  <label className="field"><span>设备名称</span><input
+                  <label className="app-field"><span>设备名称</span><input
                     autoFocus maxLength={100} required value={deviceName}
                     onChange={(event) => setDeviceName(event.target.value)}
                   /></label>
@@ -167,9 +167,9 @@ export function AccountPanel() {
       <form className="password-form" onSubmit={changePassword}>
         <div className="settings-card__title"><div><h3>修改密码</h3><p>修改后当前设备继续使用，其他设备需要重新登录。</p></div><KeyRound /></div>
         <div className="form-grid">
-          <label className="field"><span>当前密码</span><input type="password" autoComplete="current-password" minLength={12} maxLength={128} required value={passwords.current} onChange={(event) => setPasswords({ ...passwords, current: event.target.value })} /></label>
-          <label className="field"><span>新密码</span><input type="password" autoComplete="new-password" minLength={12} maxLength={128} required value={passwords.next} onChange={(event) => setPasswords({ ...passwords, next: event.target.value })} /></label>
-          <label className="field"><span>确认新密码</span><input type="password" autoComplete="new-password" minLength={12} maxLength={128} required value={passwords.confirm} onChange={(event) => setPasswords({ ...passwords, confirm: event.target.value })} /></label>
+          <label className="app-field"><span>当前密码</span><input type="password" autoComplete="current-password" minLength={12} maxLength={128} required value={passwords.current} onChange={(event) => setPasswords({ ...passwords, current: event.target.value })} /></label>
+          <label className="app-field"><span>新密码</span><input type="password" autoComplete="new-password" minLength={12} maxLength={128} required value={passwords.next} onChange={(event) => setPasswords({ ...passwords, next: event.target.value })} /></label>
+          <label className="app-field"><span>确认新密码</span><input type="password" autoComplete="new-password" minLength={12} maxLength={128} required value={passwords.confirm} onChange={(event) => setPasswords({ ...passwords, confirm: event.target.value })} /></label>
         </div>
         <button className="button button--primary" type="submit" disabled={passwordBusy}>{passwordBusy ? '正在修改…' : '修改密码'}</button>
       </form>

@@ -2,6 +2,7 @@ import type { Conflict, ConflictResolution } from '@kaoyan/contracts';
 import { GitMerge, ShieldAlert } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Modal } from '../../components.jsx';
+import { subjectLabel } from '../../model.js';
 import { useRuntime, useRuntimeSnapshot } from '../../runtime/runtime-context';
 import { cacheConflicts } from '../../sync/conflicts';
 import { AuthRequiredError, SyncClientError } from '../../sync/errors';
@@ -21,9 +22,6 @@ function payloadSummary(payload: Record<string, unknown>): string {
     title: '标题', subject: '科目', archived: '归档状态',
     status: '完成状态', date: '日期',
   };
-  const subjects: Record<string, string> = {
-    math: '数学', english: '英语', politics: '政治', '408': '408', other: '其他',
-  };
   const statuses: Record<string, string> = {
     pending: '待完成', completed: '已完成', awaiting_confirmation: '待确认',
   };
@@ -31,7 +29,7 @@ function payloadSummary(payload: Record<string, unknown>): string {
   if (!entries.length) return '内容已发生变化';
   return entries.slice(0, 4).map(([key, value]) => {
     const shown = key === 'subject' && typeof value === 'string'
-      ? subjects[value] ?? '其他'
+      ? subjectLabel(value)
       : key === 'status' && typeof value === 'string'
         ? statuses[value] ?? '已变化'
         : key === 'archived' && typeof value === 'boolean'

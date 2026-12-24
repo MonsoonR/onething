@@ -4,6 +4,7 @@ import { Modal } from '../../components.jsx';
 import { Brand } from '../../components/Brand';
 import { NetworkError, RateLimitedError, ServerError, SyncClientError } from '../../sync/errors';
 import { useRuntime, useRuntimeSnapshot } from '../../runtime/runtime-context';
+import { Glints, Scene } from '../now/Scene';
 
 function loginMessage(error: unknown): string {
   if (error instanceof RateLimitedError)
@@ -45,7 +46,7 @@ export function LoginForm({ reauthentication = false }: {
   };
   return (
     <form className="login-form" onSubmit={submit} aria-describedby={error ? errorId : undefined}>
-      <label className="field field--full">
+      <label className="app-field">
         <span>用户名</span>
         <input
           autoComplete="username"
@@ -57,7 +58,7 @@ export function LoginForm({ reauthentication = false }: {
           onChange={(event) => setUsername(event.target.value)}
         />
       </label>
-      <label className="field field--full">
+      <label className="app-field">
         <span>{reauthentication ? '再次输入密码' : '密码'}</span>
         <input
           type="password"
@@ -83,16 +84,14 @@ function LoginScreen() {
   return (
     <AuthScaffold>
       <section className="login-card" aria-labelledby="login-title">
-        <p className="login-kicker">此刻，只做一事。</p>
-        <h1 id="login-title">把今天的每一段，<br />交给专注。</h1>
-        <p>登录后，可在自己的设备上查看学习任务和记录。</p>
+        <h1 id="login-title">登录</h1>
+        <p>任务和专注记录会在你的设备之间同步。</p>
         {firstLoginOffline ? (
           <p className="login-offline" role="status">
             <AlertCircle size={18} /> 当前离线，首次使用需要联网登录。
           </p>
         ) : null}
         <LoginForm />
-        <p className="login-privacy">每个账号的学习数据相互独立。</p>
         <InviteEntry />
       </section>
     </AuthScaffold>
@@ -101,11 +100,14 @@ function LoginScreen() {
 
 function AuthScaffold({ children }: { children: ReactNode }) {
   return <main className="login-page">
-    <section className="login-art" aria-hidden="true">
-      <Brand inverse />
-      <div className="login-art__orbit"><span>25:00</span></div>
-      <blockquote>不是冲刺的喧闹，<br />是每天都能抵达的一小段。</blockquote>
-    </section>
+    <section className="login-art" aria-hidden="true"><div className="field">
+      <div className="field__sky">
+        <Scene />
+        <Brand inverse />
+        <div><p>此刻，只做一事。</p><span className="clock">50:00</span></div>
+      </div>
+      <div className="field__actions"><Glints /></div>
+    </div></section>
     <section className="login-panel">{children}</section>
   </main>;
 }
@@ -145,7 +147,7 @@ function InviteEntry() {
     <Modal open={open} title="使用邀请码注册" size="small" onClose={() => setOpen(false)}>
       <form className="login-form" onSubmit={submit}>
         <p className="dialog-copy">粘贴管理员发来的完整邀请链接，或直接输入邀请码。</p>
-        <label className="field field--full"><span>邀请链接或邀请码</span><input autoFocus autoComplete="off" value={value} onChange={(event) => setValue(event.target.value)} /></label>
+        <label className="app-field"><span>邀请链接或邀请码</span><input autoFocus autoComplete="off" value={value} onChange={(event) => setValue(event.target.value)} /></label>
         {error ? <p className="form-error" role="alert">{error}</p> : null}
         <button className="button button--primary button--wide" type="submit"><UserPlus size={18} />继续注册</button>
       </form>
@@ -197,13 +199,12 @@ function InviteRegistrationScreen({ token }: { token: string }) {
   };
   return <AuthScaffold>
     <section className="login-card" aria-labelledby="register-title">
-      <p className="login-kicker">仅限受邀注册</p>
-      <h1 id="register-title">用一枚邀请，<br />开启备考节奏。</h1>
-      <p>设置登录信息后，就可以开始安排自己的复习任务。</p>
+      <h1 id="register-title">创建账号</h1>
+      <p>这是一次性邀请，注册成功后链接会失效。</p>
       <form className="login-form" onSubmit={submit}>
-        <label className="field field--full"><span>用户名</span><input autoFocus required minLength={3} maxLength={64} autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} /></label>
-        <label className="field field--full"><span>密码</span><input type="password" required minLength={12} maxLength={128} autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} /><small>至少 12 个字符</small></label>
-        <label className="field field--full"><span>再次输入密码</span><input type="password" required minLength={12} maxLength={128} autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} /></label>
+        <label className="app-field"><span>用户名</span><input autoFocus required minLength={3} maxLength={64} autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} /></label>
+        <label className="app-field"><span>密码</span><input type="password" required minLength={12} maxLength={128} autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} /><small>至少 12 个字符</small></label>
+        <label className="app-field"><span>再次输入密码</span><input type="password" required minLength={12} maxLength={128} autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} /></label>
         {error ? <p className="form-error" role="alert">{error}</p> : null}
         <button className="button button--primary button--wide" type="submit" disabled={submitting}><UserPlus size={18} />{submitting ? '正在创建…' : '完成注册'}</button>
       </form>
@@ -232,9 +233,9 @@ function RequiredPasswordChange() {
   return <Modal open title="请先修改密码" dismissible={false} onClose={() => undefined} size="small">
     <form className="login-form" onSubmit={submit}>
       <p className="dialog-copy">管理员为你重置了密码。继续使用前，请设置一个只有你知道的新密码。</p>
-      <label className="field field--full"><span>当前密码</span><input type="password" required minLength={12} autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} /></label>
-      <label className="field field--full"><span>新密码</span><input type="password" required minLength={12} autoComplete="new-password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} /></label>
-      <label className="field field--full"><span>再次输入新密码</span><input type="password" required minLength={12} autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} /></label>
+      <label className="app-field"><span>当前密码</span><input type="password" required minLength={12} autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} /></label>
+      <label className="app-field"><span>新密码</span><input type="password" required minLength={12} autoComplete="new-password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} /></label>
+      <label className="app-field"><span>再次输入新密码</span><input type="password" required minLength={12} autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} /></label>
       {error ? <p className="form-error" role="alert">{error}</p> : null}
       <button className="button button--primary button--wide" type="submit" disabled={busy}>{busy ? '正在保存…' : '保存新密码'}</button>
     </form>
@@ -251,7 +252,7 @@ export function AuthExperience({ children }: { children: ReactNode }) {
   }, []);
   const inviteToken = inviteTokenFromHash(locationHash);
   if (snapshot.authMode === 'booting')
-  return <main className="login-page login-page--loading"><p role="status">正在打开学习空间…</p></main>;
+  return <main className="login-page login-page--loading"><p role="status">正在打开…</p></main>;
   if (snapshot.authMode === 'login' && !snapshot.activeUserId)
     return inviteToken ? <InviteRegistrationScreen token={inviteToken} /> : <LoginScreen />;
   return (

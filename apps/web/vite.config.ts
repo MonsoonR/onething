@@ -13,8 +13,8 @@ export const pwaOptions: Partial<VitePWAOptions> = {
     start_url: '/',
     scope: '/',
     display: 'standalone',
-    theme_color: '#f3f0e8',
-    background_color: '#f3f0e8',
+    theme_color: '#ead6d3',
+    background_color: '#ead6d3',
     icons: [
       { src: '/icons/icon-192.svg', sizes: '192x192', type: 'image/svg+xml' },
       { src: '/icons/icon-512.svg', sizes: '512x512', type: 'image/svg+xml' },
@@ -25,7 +25,7 @@ export const pwaOptions: Partial<VitePWAOptions> = {
     cleanupOutdatedCaches: true,
     navigateFallback: 'index.html',
     navigateFallbackDenylist: [/^\/api(?:\/|$)/],
-    globPatterns: ['**/*.{html,js,css,svg,png,webmanifest}'],
+    globPatterns: ['**/*.{html,js,css,svg,png,woff2,webmanifest}'],
     runtimeCaching: [{
       urlPattern: /^\/api(?:\/|$)/,
       handler: 'NetworkOnly',

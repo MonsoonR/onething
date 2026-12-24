@@ -109,7 +109,7 @@ export function TimerControls({
 
   if (pendingLabel && !exitOpen) {
     return <div className="focus-actions">
-      <button className="button button--primary button--large" type="button" disabled>
+      <button className="button button--start" type="button" disabled>
         {pendingLabel}
       </button>
       <span role="status" className="sr-only">{pendingLabel}</span>
@@ -119,7 +119,7 @@ export function TimerControls({
   return <>
     <div className="focus-actions">
       {state === 'running' ? <button
-        className="button button--outline button--large"
+        className="button button--start"
         type="button"
         aria-label="暂停计时器"
         disabled={busy !== null}
@@ -128,14 +128,14 @@ export function TimerControls({
         )}
       ><Pause size={18} />暂停</button> : null}
       {state === 'paused' ? <button
-        className="button button--primary button--large"
+        className="button button--start"
         type="button"
         aria-label="继续计时器"
         disabled={busy !== null}
         onClick={() => void runControl('resuming', onResume)}
       ><Play size={18} />继续</button> : null}
       {(state === 'running' || state === 'paused') ? <button
-        className="button button--danger-ghost button--large"
+        className="button button--on-field"
         type="button"
         aria-label="提前退出计时器"
         disabled={busy !== null}
@@ -170,7 +170,7 @@ export function TimerControls({
             {reason}
           </label>)}
         </div>
-        {selectedReason === '其他' ? <label className="field field--full">
+        {selectedReason === '其他' ? <label className="app-field">
           <span>自定义退出原因</span>
           <input
             value={customReason}

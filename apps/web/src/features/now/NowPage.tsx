@@ -1,0 +1,177 @@
+import type { DailyTask, FocusSession } from '@kaoyan/contracts';
+import { Check, Library as LibraryIcon, MoreHorizontal } from 'lucide-react';
+import { useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
+import { PRESETS, formatDuration } from '../../model.js';
+import type { OfflineOperationQueue } from '../../sync/queue';
+import { Glints, Scene } from './Scene';
+import { TimerControls } from '../timer/TimerControls';
+import { TimerIssue } from '../timer/TimerIssue';
+import { prepareSound } from '../timer/alerts';
+import type { TimerStateSnapshot } from '../timer/use-timer-state';
+
+type Preset = DailyTask['timerPreset'];
+
+function clockOf(seconds: number): string {
+  return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
+export function NowPage({
+  nav, notice, ambient, todayTasks, current, sessions, timerState, queue, offline, focusSeconds,
+  leftovers, onSelect, onPreset, onStart, onBreakAgain, onBreakDone, onBreakSkip, onExit, onToggle,
+  onQuickAdd, onPark, onEdit, onOpenLibrary, onCarry, onDismissLeftovers, onMessage,
+}: {
+  nav: ReactNode;
+  notice: ReactNode;
+  ambient: ReactNode;
+  todayTasks: readonly DailyTask[];
+  current: DailyTask | null;
+  sessions: readonly FocusSession[];
+  timerState: TimerStateSnapshot;
+  queue: OfflineOperationQueue;
+  offline: boolean;
+  /** Focus length of each preset, in seconds. */
+  focusSeconds: Record<Preset, number>;
+  leftovers: { label: string; tasks: DailyTask[] } | null;
+  onSelect: (task: DailyTask) => void;
+  onPreset: (task: DailyTask, preset: Preset) => void;
+  onStart: (task: DailyTask) => void;
+  onBreakAgain: () => Promise<void>;
+  onBreakDone: () => Promise<void>;
+  onBreakSkip: () => Promise<void>;
+  onExit: (reason: string) => Promise<unknown>;
+  onToggle: (task: DailyTask) => void;
+  onQuickAdd: (text: string) => Promise<boolean>;
+  onPark: (text: string) => Promise<boolean>;
+  onEdit: (task: DailyTask) => void;
+  onOpenLibrary: () => void;
+  onCarry: () => void;
+  onDismissLeftovers: () => void;
+  onMessage: (message: string) => void;
+}) {
+  const { viewModel, remainingMs, clockText } = timerState;
+  const timer = viewModel.timer;
+  const resting = timer !== null && timer.phase !== 'focus';
+  const paused = timer?.status === 'paused' || timer?.status === 'pausing';
+  const ending = timer?.status === 'completing' || timer?.status === 'exiting';
+  const spent = (id: string) => sessions.reduce((sum, session) =>
+    session.phase === 'focus' && session.dailyTaskId === id ? sum + session.effectiveSeconds : sum, 0);
+  const total = todayTasks.reduce((sum, task) => sum + spent(task.id), 0);
+  const title = timer && 'taskTitle' in timer ? timer.taskTitle : current?.title;
+  const allDone = todayTasks.length > 0 && todayTasks.every((task) => task.status === 'completed');
+  const level = timer ? Math.max(0, Math.min(1, remainingMs / (timer.plannedSeconds * 1_000))) : 1;
+  const kicker = !timer ? current ? '现在做这一件' : allDone ? '今天的事都做完了' : '从一件事开始'
+    : ending ? offline ? '已存在本机，联网后会记录' : '正在保存'
+      : resting ? timer.phase === 'long_break' ? '长休息' : '休息一下'
+        : paused ? '已暂停' : '正在专注';
+
+  return <div className={timer ? 'now now--running' : 'now'}>
+    <main className={resting ? 'field field--rest' : 'field'} style={{ '--level': level } as CSSProperties}>
+      <div className="field__sky">
+      <Scene />
+      {timer ? <header className="field__top"><strong className="wordmark">一事</strong></header> : nav}
+      <section className="field__body" aria-label={timer ? '当前计时器' : '准备专注'}>
+        <p className="field__kicker" role="status">{kicker}</p>
+        <h1>{title ?? (allDone ? '写下新的一件，或者就到这里' : '写下今天要做的第一件事')}</h1>
+        {timer
+          ? <div className="clock" role="timer" aria-label={`剩余时间 ${clockText}`}>{clockText}</div>
+          : current ? <div className="clock">{clockOf(focusSeconds[current.timerPreset])}</div> : null}
+      </section>
+      </div>
+      <section className="field__actions" aria-label="操作">
+        <Glints />
+        {notice}
+        {viewModel.reconciliation ? <TimerIssue model={viewModel.reconciliation} queue={queue} onMessage={onMessage} />
+          : !timer ? current ? <div className="start-row">
+            <button className="button button--start" type="button" aria-label={`开始专注：${current.title}`} disabled={current.status === 'active' || viewModel.pending} onClick={() => { prepareSound(); onStart(current); }}>开始专注</button>
+            <div className="lengths" role="group" aria-label="专注时长">{(Object.keys(PRESETS) as Preset[]).map((preset) => <button
+              key={preset}
+              type="button"
+              aria-pressed={current.timerPreset === preset}
+              aria-label={`${focusSeconds[preset] / 60} 分钟${preset === 'custom' ? '（自定义）' : ''}`}
+              onClick={() => { if (current.timerPreset !== preset) onPreset(current, preset); }}
+            >{focusSeconds[preset] / 60}</button>)}<span>分钟</span></div>
+          </div> : null
+            : resting ? ending ? null : <BreakActions onAgain={onBreakAgain} onDone={onBreakDone} onSkip={onBreakSkip} completed={current?.status === 'completed'} />
+              : <>
+                <TimerControls
+                  state={timer.status}
+                  onPause={(reason) => queue.pauseTimer(timer.id, reason)}
+                  onResume={() => { prepareSound(); return queue.resumeTimer(timer.id); }}
+                  onExit={onExit}
+                />
+                {ambient}
+                <LineForm className="park" label="记下别的事" placeholder="想到别的事？先记下来" action="记下" onSubmit={onPark} />
+              </>}
+      </section>
+    </main>
+    {!timer ? <aside className="today">
+      <header><h2>今天</h2>{total ? <span>已专注 {formatDuration(total)}</span> : null}</header>
+      <LineForm label="添加今天要做的事" placeholder="还要做什么？写下来按回车" action="添加" onSubmit={onQuickAdd} />
+      <p className="muted today__hint">加上 #科目 可以分类，例如：阅读两篇 #英语</p>
+      <ul className="tasks">{todayTasks.map((task) => {
+        const done = task.status === 'completed';
+        const seconds = spent(task.id);
+        const meta = [
+          seconds ? formatDuration(seconds) : '',
+          task.pomodoroTarget > 1 ? `${task.pomodoroCompleted}/${task.pomodoroTarget}` : '',
+        ].filter(Boolean).join(' · ');
+        return <li key={task.id} className={['task', done ? 'task--done' : '', current?.id === task.id ? 'task--current' : ''].join(' ')}>
+          <button className="task__check" type="button" role="checkbox" aria-checked={done} aria-label={`完成：${task.title}`} onClick={() => onToggle(task)}><i>{done ? <Check size={15} strokeWidth={3} /> : null}</i></button>
+          <button className="task__pick" type="button" disabled={done} aria-pressed={current?.id === task.id} onClick={() => onSelect(task)}><span>{task.title}</span>{meta ? <small>{meta}</small> : null}</button>
+          <button className="icon-button" type="button" aria-label={`编辑：${task.title}`} onClick={() => onEdit(task)}><MoreHorizontal size={18} /></button>
+        </li>;
+      })}</ul>
+      <button className="button button--ghost today__library" type="button" onClick={onOpenLibrary}><LibraryIcon size={17} />从任务库添加</button>
+      {leftovers ? <section className="leftovers" aria-label="没做完的任务">
+        <p>{leftovers.label}剩下 {leftovers.tasks.length} 件没做完</p>
+        <small>{leftovers.tasks.slice(0, 3).map((task) => task.title).join('、')}{leftovers.tasks.length > 3 ? '等' : ''}</small>
+        <div><button className="button button--small button--dark" type="button" onClick={onCarry}>带到今天</button><button className="button button--small button--ghost" type="button" onClick={onDismissLeftovers}>不用了</button></div>
+      </section> : null}
+    </aside> : null}
+  </div>;
+}
+
+function BreakActions({ onAgain, onDone, onSkip, completed }: {
+  onAgain: () => Promise<void>;
+  onDone: () => Promise<void>;
+  onSkip: () => Promise<void>;
+  completed: boolean;
+}) {
+  const [busy, setBusy] = useState(false);
+  const run = async (action: () => Promise<void>) => {
+    if (busy) return;
+    setBusy(true);
+    try { await action(); } finally { setBusy(false); }
+  };
+  return <>
+    <div className="focus-actions">
+      {completed ? <button className="button button--start" type="button" disabled={busy} onClick={() => void run(onSkip)}>结束休息</button> : <>
+        <button className="button button--start" type="button" disabled={busy} onClick={() => { prepareSound(); void run(onAgain); }}>没做完，再来一段</button>
+        <button className="button button--on-field" type="button" disabled={busy} onClick={() => void run(onDone)}>做完了，换下一件</button>
+        <button className="button button--on-field" type="button" disabled={busy} onClick={() => void run(onSkip)}>结束休息</button>
+      </>}
+    </div>
+    <p>刚才的专注已经记下。不用急着选，先休息。</p>
+  </>;
+}
+
+function LineForm({ label, placeholder, action, className = '', onSubmit }: {
+  label: string;
+  placeholder: string;
+  action: string;
+  className?: string;
+  onSubmit: (text: string) => Promise<boolean>;
+}) {
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (busy || !text.trim()) return;
+    setBusy(true);
+    try { if (await onSubmit(text)) setText(''); } finally { setBusy(false); }
+  };
+  return <form className={`line-form ${className}`} onSubmit={submit}>
+    <input aria-label={label} placeholder={placeholder} maxLength={110} value={text} onChange={(event) => setText(event.target.value)} />
+    <button className="button button--dark" type="submit">{action}</button>
+  </form>;
+}

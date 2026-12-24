@@ -104,7 +104,7 @@ export function SyncStatusPanel({
   );
 }
 
-export function MobileSyncNotice({
+export function SyncNotice({
   rejectedCount,
   conflictCount,
   onViewIssues,
@@ -154,14 +154,14 @@ export function MobileSyncNotice({
 
   if (!notice) return null;
   const retry = notice.action === '重试';
-  return <div className={`mobile-sync mobile-sync-alert mobile-sync-alert--${notice.kind}`} role="status" aria-live="polite">
+  return <div className={`sync-notice sync-notice--${notice.kind}`} role="status" aria-live="polite">
     {notice.kind === 'offline'
       ? <CloudOff size={16} />
       : notice.kind === 'conflict'
         ? <ShieldAlert size={16} />
         : <AlertCircle size={16} />}
     <span><strong>{notice.title}</strong><small>{notice.description}</small></span>
-    <button className="text-link text-link--green" type="button" onClick={retry ? () => void manualSync() : onViewIssues} disabled={manualBusy}>
+    <button className="text-link" type="button" onClick={retry ? () => void manualSync() : onViewIssues} disabled={manualBusy}>
       {manualBusy ? '正在重试…' : notice.action}
     </button>
   </div>;

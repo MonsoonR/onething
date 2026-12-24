@@ -1,0 +1,153 @@
+import { expect, test } from '@playwright/test';
+import { UserDataExportSchema } from '@kaoyan/contracts';
+import { addTask, capture, exit, login, open, password, start, sync } from './support/app';
+
+test('every page works at every size', async ({ browser, page }, testInfo) => {
+  const suffix = testInfo.project.name.slice(0, 7);
+  const long = `${suffix}超长任务标题${'不会撑破页面'.repeat(6)}`;
+  const library = `每天背单词 ${suffix}`;
+
+  await page.addInitScript(() => {
+    const counters = window as unknown as { loops: number };
+    counters.loops = 0;
+    const { start, stop } = AudioBufferSourceNode.prototype;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      counters.loops += 1;
+      return start.apply(this, args);
+    };
+    AudioBufferSourceNode.prototype.stop = function (...args) {
+      counters.loops -= 1;
+      return stop.apply(this, args);
+    };
+  });
+  const loops = () => page.evaluate(() => (window as unknown as { loops: number }).loops);
+  await page.goto('/');
+  await expect(page.getByLabel('用户名')).toBeVisible();
+  await capture(page, testInfo, '01-login');
+  await login(page);
+  await capture(page, testInfo, '02-empty');
+
+  await page.getByRole('button', { name: '从任务库添加' }).click();
+  await page.getByRole('button', { name: '新建长期任务' }).click();
+  await page.getByLabel('任务名称').fill(library);
+  await page.getByLabel('科目').fill('英语');
+  await page.getByLabel('预计番茄数').fill('3');
+  await page.getByText('25 / 5', { exact: true }).click();
+  await page.getByRole('button', { name: '保存任务' }).click();
+  await page.getByRole('button', { name: `归档：${library}` }).click();
+  await page.getByRole('button', { name: /查看已归档/ }).click();
+  await page.getByRole('button', { name: `恢复：${library}` }).click();
+  await page.getByRole('button', { name: '返回任务库' }).click();
+  await page.getByRole('button', { name: `加入今天：${library}` }).click();
+  await expect(page.getByRole('button', { name: `加入今天：${library}` })).toBeDisabled();
+  await capture(page, testInfo, '03-library');
+  await page.keyboard.press('Escape');
+
+  await addTask(page, long);
+  await addTask(page, `改初稿 ${suffix} #写作`);
+  await page.getByRole('button', { name: `编辑：改初稿 ${suffix}` }).click();
+  await expect(page.getByLabel('科目')).toHaveValue('写作');
+  await page.getByRole('button', { name: '上移' }).click();
+  await page.getByRole('button', { name: '取消' }).click();
+  await expect.poll(async () => {
+    const names = await page.locator('.task').allTextContents();
+    return names.findIndex((name) => name.includes('超长任务')) -
+      names.findIndex((name) => name.includes('改初稿'));
+  }).toBe(1);
+  await page.getByRole('checkbox', { name: `完成：改初稿 ${suffix}` }).click();
+  await expect(page.getByRole('checkbox', { name: `完成：改初稿 ${suffix}` })).toBeChecked();
+  await capture(page, testInfo, '04-now');
+
+  await page.locator('.task__pick').filter({ hasText: long }).click();
+  await page.getByRole('button', { name: '50 分钟' }).click();
+  await expect(page.getByRole('button', { name: '50 分钟' })).toHaveAttribute('aria-pressed', 'true');
+  await start(page, long);
+  await expect(page.getByRole('timer')).toHaveText(/^(50:00|49:)/);
+  await expect(page.getByRole('button', { name: '暂停计时器' })).toBeVisible();
+  expect(await loops()).toBe(0);
+  await page.getByRole('button', { name: '雨声' }).click();
+  await expect.poll(loops).toBe(2);
+  await page.getByLabel('环境音音量').fill('0.3');
+  expect(await loops()).toBe(2);
+  await capture(page, testInfo, '05-focus');
+  await page.evaluate(() => {
+    const notice = document.createElement('div');
+    notice.className = 'pwa-notice';
+    notice.innerHTML = '<span>新内容已准备好。当前计时不会中断。</span><button>稍后</button>';
+    document.body.append(notice);
+  });
+  expect(await page.evaluate(() => {
+    const notice = document.querySelector('.pwa-notice')!.getBoundingClientRect();
+    const controls = document.querySelector('.focus-actions')!.getBoundingClientRect();
+    return notice.bottom <= controls.top || notice.top >= controls.bottom;
+  })).toBe(true);
+  await page.evaluate(() => document.querySelector('.pwa-notice')!.remove());
+  await page.getByRole('button', { name: '暂停计时器' }).click();
+  await expect(page.getByRole('button', { name: '继续计时器' })).toBeVisible();
+  await expect.poll(loops).toBe(0);
+  await page.getByRole('button', { name: '提前退出计时器' }).click();
+  await capture(page, testInfo, '06-exit');
+  await page.getByRole('button', { name: '取消' }).click();
+  await exit(page);
+
+  await page.getByRole('link', { name: '回顾' }).click();
+  await expect(page.locator('.timeline li').filter({ hasText: long })).toHaveCount(1);
+  await capture(page, testInfo, '07-review');
+
+  await page.getByRole('link', { name: '设置' }).click();
+  await expect(page.getByRole('heading', { name: '账号与设备' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '数据需要处理' })).toBeVisible();
+  await page.getByRole('button', { name: /重命名：/ }).first().click();
+  await page.getByLabel('设备名称').fill('测试设备');
+  await page.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(page.getByText('设备名称已更新。')).toBeVisible();
+  await capture(page, testInfo, '08-settings');
+
+  await page.getByRole('button', { name: '邀请管理' }).click();
+  await page.getByRole('button', { name: '有效期' }).click();
+  await page.getByRole('option', { name: '1 小时', exact: true }).click();
+  await page.getByRole('button', { name: '创建邀请链接' }).click();
+  const invitation = page.getByRole('dialog', { name: '邀请链接已创建' });
+  const url = await invitation.getByLabel('邀请链接').inputValue();
+  await invitation.getByRole('button', { name: '关闭' }).click();
+  await capture(page, testInfo, '09-invites');
+
+  const context = await browser.newContext({ viewport: page.viewportSize()! });
+  const member = await context.newPage();
+  await member.goto(url);
+  await expect(member.getByLabel('用户名')).toBeVisible();
+  await capture(member, testInfo, '10-register');
+  await member.getByLabel('用户名').fill(`member-${suffix}-${Date.now()}`);
+  await member.getByLabel(/^密码/).fill(password);
+  await member.getByLabel('再次输入密码').fill(password);
+  await member.getByRole('button', { name: '完成注册' }).click();
+  await expect(member.locator('.now')).toBeVisible();
+  await expect(member.locator('.task')).toHaveCount(0);
+  await open(member, 'settings');
+  await expect(member.getByRole('button', { name: '邀请管理' })).toHaveCount(0);
+  await open(member, 'invites');
+  await expect(member.getByRole('heading', { name: '邀请管理' })).toHaveCount(0);
+  await context.close();
+
+  await sync(page);
+  const response = await page.request.get('/api/export');
+  expect(response.headers()['cache-control']).toBe('no-store');
+  const exported = UserDataExportSchema.parse(await response.json());
+  expect(exported.tasks.some((task) => task.title === library)).toBe(true);
+  expect(JSON.stringify(exported)).not.toMatch(/passwordHash|tokenHash/);
+});
+
+test('unfinished tasks from yesterday can be brought into today', async ({ page }, testInfo) => {
+  const title = `昨天的事 ${testInfo.project.name}`;
+  await page.clock.setSystemTime(Date.now() - 24 * 3_600_000);
+  await login(page);
+  await addTask(page, title);
+  await sync(page);
+  await page.clock.setSystemTime(Date.now());
+  await page.reload();
+  await expect(page.getByText(/昨天剩下 \d+ 件没做完/)).toBeVisible();
+  await capture(page, testInfo, '11-leftovers');
+  await page.getByRole('button', { name: '带到今天' }).click();
+  await expect(page.locator('.task').filter({ hasText: title })).toHaveCount(1);
+  await expect(page.getByText(/昨天剩下/)).toHaveCount(0);
+});

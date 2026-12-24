@@ -16,6 +16,7 @@
     "test:pwa": "pnpm --filter @kaoyan/contracts build && playwright test --config playwright.pwa.config.js"
   },
   "dependencies": {
+    "@fontsource/barlow-semi-condensed": "^5.3.1",
     "@kaoyan/contracts": "workspace:*",
     "dexie": "^4.4.4",
     "lucide-react": "^0.468.0",
