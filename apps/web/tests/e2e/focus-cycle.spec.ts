@@ -19,8 +19,8 @@ test('a focus session ends on any page, rings, and rolls into one shared break',
 
   await open(a, 'settings');
   await a.getByRole('radio', { name: '自定义' }).check({ force: true });
-  await a.getByLabel('专注分钟').fill('1');
-  await a.getByLabel('短休息分钟').fill('3');
+  await a.getByLabel('自定义专注分钟').fill('1');
+  await a.getByLabel('自定义短休息分钟').fill('3');
   await a.getByRole('button', { name: '保存设置' }).click();
   await expect(a.getByText('设置已保存')).toBeVisible();
   await open(a, 'now');

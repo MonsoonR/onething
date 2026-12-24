@@ -4,7 +4,7 @@ import { Modal } from '../../components.jsx';
 import { Brand } from '../../components/Brand';
 import { NetworkError, RateLimitedError, ServerError, SyncClientError } from '../../sync/errors';
 import { useRuntime, useRuntimeSnapshot } from '../../runtime/runtime-context';
-import { Glints, Scene } from '../now/Scene';
+import { Scene, Water } from '../now/Scene';
 
 function loginMessage(error: unknown): string {
   if (error instanceof RateLimitedError)
@@ -105,7 +105,7 @@ function AuthScaffold({ children }: { children: ReactNode }) {
         <Brand />
         <div className="field__body"><p>此刻，只做一事。</p><span className="clock">50:00</span></div>
       </div>
-      <div className="field__actions"><Glints /></div>
+      <div className="field__actions"><Water /></div>
     </div></section>
     <section className="login-panel">{children}</section>
   </main>;

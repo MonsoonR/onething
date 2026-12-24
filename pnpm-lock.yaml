@@ -72,6 +72,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@fontsource-variable/tiktok-sans':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@fontsource/barlow-semi-condensed':
         specifier: ^5.3.1
         version: 5.3.1
@@ -1263,6 +1266,9 @@ packages:
 
   '@fastify/rate-limit@11.1.0':
     resolution: {integrity: sha512-BeJ9tizLvmTXGD7deYU5G04OtHhwk5uHxbpEPVp09gKvUBIXmau/4Bshxhu9ci54MvVWfGjCEx4RzvsTntojwA==}
+
+  '@fontsource-variable/tiktok-sans@5.3.1':
+    resolution: {integrity: sha512-QG5nqFsx55yFYBdUUWqccklHfIV1wgX4wUCRkawkpuBS0lkvyuSvytVqAMxbGl5PkqCasi88574sAZKJncC6Qg==}
 
   '@fontsource/barlow-semi-condensed@5.3.1':
     resolution: {integrity: sha512-Yhp9eZeIW1jqcDDjxipJgK6PoVu0yk80TJbQQR45NEdJny9A9EanULALvAQoh3IKKk/67HTUDkFVl63QHZh89A==}
@@ -4729,6 +4735,8 @@ snapshots:
       '@lukeed/ms': 2.0.2
       fastify-plugin: 6.0.0
       toad-cache: 3.7.4
+
+  '@fontsource-variable/tiktok-sans@5.3.1': {}
 
   '@fontsource/barlow-semi-condensed@5.3.1': {}
 

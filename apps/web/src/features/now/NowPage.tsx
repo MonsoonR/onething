@@ -1,11 +1,12 @@
 import type { DailyTask, FocusSession } from '@kaoyan/contracts';
-import { Check, Library as LibraryIcon, MoreHorizontal, PencilLine, Play, RotateCw, SkipForward } from 'lucide-react';
+import { Check, Library as LibraryIcon, MoreHorizontal, PencilLine, Play, RotateCw, SkipForward, X } from 'lucide-react';
 import { useEffect, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import { Brand } from '../../components/Brand';
+import { useLinger } from '../../components/use-linger';
 import { PRESETS, formatDuration } from '../../model.js';
 import type { OfflineOperationQueue } from '../../sync/queue';
 import { FINDS, finishedSessions, foundBy } from './finds';
-import { Glints, Scene } from './Scene';
+import { Scene, Water } from './Scene';
 import { AmbientPicker, describeMix } from '../timer/AmbientPicker';
 import { DockButton } from '../timer/DockButton';
 import { TimerControls } from '../timer/TimerControls';
@@ -15,6 +16,10 @@ import type { AmbientMix } from '../timer/ambient';
 import type { TimerStateSnapshot } from '../timer/use-timer-state';
 
 type Preset = DailyTask['timerPreset'];
+
+/** What only shows before a session leaves in this time, while the sun moves to the middle. */
+const LEAVE_MS = 450;
+const SILENT: AmbientMix = {};
 
 function clockOf(seconds: number): string {
   return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
@@ -79,30 +84,43 @@ export function NowPage({
   const count = finishedSessions(sessions);
   const arrived = resting && !ending ? FINDS.find((find) => find.need === count) : undefined;
 
-  return <div className={timer ? 'now now--running' : 'now'}>
+  const [today, todayLeaving] = useLinger(timer ? undefined : true, LEAVE_MS);
+  const [lengths, lengthsLeaving] = useLinger(timer || !current ? undefined : true, LEAVE_MS);
+  const weather = timer && !resting ? ambient : SILENT;
+
+  const soundOpen = panel === 'sound' && timer?.phase === 'focus';
+
+  return <div className={['now', timer ? 'now--running' : '', soundOpen ? 'now--sound' : ''].join(' ')} style={{ '--on': Object.keys(ambient).length } as CSSProperties}>
     <main className={resting ? 'field field--rest' : 'field'} style={{ '--level': level } as CSSProperties}>
       <div className="field__sky">
-      <Scene sounds={timer && !resting ? ambient : {}} still={paused} finds={foundBy(count)} asleep={Boolean(timer) && !resting && !paused} />
+      <Scene
+        sounds={weather}
+        still={paused}
+        finds={foundBy(count)}
+        arrived={arrived}
+        asleep={Boolean(timer) && !resting && !paused}
+        level={level}
+        sky={!timer ? 'idle' : resting ? 'rest' : 'focus'}
+        seconds={timer?.plannedSeconds ?? 0}
+      />
       {timer ? <header className="field__top"><Brand /></header> : nav}
       <section className="field__body" aria-label={timer ? '当前计时器' : '准备专注'}>
         <p className="field__status" role="status">{status}</p>
         <h1>{title ?? (allDone ? '今天的事都做完了' : '今天先做哪一件？')}</h1>
         {timer
           ? <div className="clock" role="timer" aria-label={`剩余时间 ${clockText}`}>{clockText}</div>
-          : current ? <>
-            <div className="clock">{clockOf(focusSeconds[current.timerPreset])}</div>
-            <div className="lengths" role="group" aria-label="专注时长">{(Object.keys(PRESETS) as Preset[]).map((preset) => <button
-              key={preset}
-              type="button"
-              aria-pressed={current.timerPreset === preset}
-              aria-label={`${focusSeconds[preset] / 60} 分钟${preset === 'custom' ? '（自定义）' : ''}`}
-              onClick={() => { if (current.timerPreset !== preset) onPreset(current, preset); }}
-            >{focusSeconds[preset] / 60}</button>)}<span>分钟</span></div>
-          </> : null}
+          : current ? <div className="clock">{clockOf(focusSeconds[current.timerPreset])}</div> : null}
+        {lengths && current ? <div className={lengthsLeaving ? 'lengths lengths--leaving' : 'lengths'} role="group" aria-label="专注时长" inert={lengthsLeaving}>{(Object.keys(PRESETS) as Preset[]).map((preset) => <button
+          key={preset}
+          type="button"
+          aria-pressed={current.timerPreset === preset}
+          aria-label={`${focusSeconds[preset] / 60} 分钟${preset === 'custom' ? '（自定义）' : ''}`}
+          onClick={() => { if (current.timerPreset !== preset) onPreset(current, preset); }}
+        >{focusSeconds[preset] / 60}</button>)}<span>分钟</span></div> : null}
       </section>
       </div>
       <section className="field__actions" aria-label="操作">
-        <Glints />
+        <Water sounds={weather} still={paused} />
         {notice}
         {viewModel.reconciliation ? <TimerIssue model={viewModel.reconciliation} queue={queue} onMessage={onMessage} />
           : !timer ? current ? <div className="dock">
@@ -136,17 +154,18 @@ export function NowPage({
                     onClick={() => setPanel(panel === 'note' ? null : 'note')}
                   />}
                 />
-                {panel ? <div className="panel" onKeyDown={(event) => { if (event.key === 'Escape') setPanel(null); }}>{panel === 'sound'
-                  ? <AmbientPicker mix={ambient} onChange={onAmbient} />
-                  : <><h2>记一笔</h2><LineForm autoFocus label="记下别的事" placeholder="先记下来，结束后再做" action="记下" onSubmit={async (text) => {
+                {panel ? <div className={`panel panel--${panel}`} onKeyDown={(event) => { if (event.key === 'Escape') setPanel(null); }}>
+                  <header><h2>{panel === 'sound' ? '声音' : '记一笔'}</h2><button className="icon-button" type="button" aria-label="收起" onClick={() => setPanel(null)}><X size={18} /></button></header>
+                  {panel === 'sound' ? <AmbientPicker mix={ambient} onChange={onAmbient} /> : <LineForm autoFocus label="记下别的事" placeholder="先记下来，结束后再做" action="记下" onSubmit={async (text) => {
                     const saved = await onPark(text);
                     if (saved) setPanel(null);
                     return saved;
-                  }} /></>}</div> : null}
+                  }} />}
+                </div> : null}
               </>}
       </section>
     </main>
-    {!timer ? <aside className="today">
+    {today ? <aside className={todayLeaving ? 'today today--leaving' : 'today'} inert={todayLeaving}>
       <header><h2>今天</h2><p>{total ? <span>已专注 {formatDuration(total)}</span> : null}{planned ? <FinishTime seconds={planned} /> : null}</p></header>
       <LineForm label="添加今天要做的事" placeholder="添加任务，可加 #科目" action="添加" onSubmit={onQuickAdd} />
       {([['', open], ['做完了', finished]] as const).map(([name, tasks]) => tasks.length ? <section className="tasks" key={name}>

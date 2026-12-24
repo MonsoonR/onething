@@ -71,6 +71,9 @@ test('every page works at every size', async ({ browser, page }, testInfo) => {
   await page.getByRole('button', { name: '海浪', exact: true }).click();
   await expect.poll(loops).toBe(4);
   await page.getByLabel('海浪音量').fill('0.3');
+  // The waves are as high as the sound is loud.
+  const waves = () => page.locator('.scene').evaluate((scene) => scene.style.getPropertyValue('--waves'));
+  expect(await waves()).toBe('0.3');
   await expect(page.getByLabel('雨声音量')).toHaveValue('0.5');
   expect(await loops()).toBe(4);
   await capture(page, testInfo, '05-focus');
@@ -91,6 +94,7 @@ test('every page works at every size', async ({ browser, page }, testInfo) => {
     return notice.bottom <= controls.top || notice.top >= controls.bottom;
   })).toBe(true);
   await page.evaluate(() => document.querySelector('.pwa-notice')!.remove());
+  await page.getByRole('button', { name: '收起' }).click();
   await page.getByRole('button', { name: '暂停计时器' }).click();
   await expect(page.getByRole('button', { name: '继续计时器' })).toBeVisible();
   await expect.poll(loops).toBe(0);

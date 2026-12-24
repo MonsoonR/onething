@@ -13,10 +13,10 @@ type Editable = Pick<Settings, 'defaultPreset' | 'customFocusMinutes' |
   'soundEnabled' | 'notificationsEnabled'>;
 
 const NUMBERS = [
-  ['customFocusMinutes', '专注分钟', 180],
-  ['customShortBreakMinutes', '短休息分钟', 60],
-  ['customLongBreakMinutes', '长休息分钟', 120],
-  ['longBreakInterval', '几段专注后长休息', 12],
+  ['customFocusMinutes', '自定义专注', '分钟', 180],
+  ['customShortBreakMinutes', '自定义短休息', '分钟', 60],
+  ['customLongBreakMinutes', '自定义长休息', '分钟', 120],
+  ['longBreakInterval', '长休息间隔', '段专注', 12],
 ] as const;
 
 function editable(settings: Settings | null): Editable {
@@ -48,7 +48,7 @@ export function SettingsPage({ settings, conflicts, sync, isAdmin, onInvites, on
     event.preventDefault();
     if (!settings) return onError('设置暂时无法保存，请稍后再试。');
     const patch = { ...draft };
-    for (const [key, , max] of NUMBERS)
+    for (const [key, , , max] of NUMBERS)
       patch[key] = Math.min(max, Math.max(1, Math.round(Number(draft[key])) || 1));
     await onSave(settings.id, patch);
   };
@@ -59,20 +59,18 @@ export function SettingsPage({ settings, conflicts, sync, isAdmin, onInvites, on
     }
     setDraft((current) => ({ ...current, notificationsEnabled: enabled }));
   };
-  const numberField = ([key, label, max]: typeof NUMBERS[number]) => <label className="app-field" key={key}>
-    <span>{label}</span>
-    <input type="number" min="1" max={max} value={draft[key] || ''} onChange={(event) => setDraft({ ...draft, [key]: Number(event.target.value) })} />
-  </label>;
+  const saved = editable(settings);
+  const changed = (Object.keys(saved) as (keyof Editable)[]).some((key) => draft[key] !== saved[key]);
   return <main className="page">
     <header className="page-header"><h1>设置</h1></header>
     <form className="settings-form" onSubmit={submit}>
       <Block title="计时">
         <div className="card">
           <PresetPicker label="默认计时模式" value={draft.defaultPreset} onChange={(defaultPreset) => setDraft({ ...draft, defaultPreset })} />
-          <fieldset className="group"><legend>自定义时长</legend>
-            <div className="form-grid form-grid--three">{NUMBERS.slice(0, 3).map(numberField)}</div>
-          </fieldset>
-          <div className="group">{NUMBERS.slice(3).map(numberField)}</div>
+          <div className="numbers">{NUMBERS.map(([key, label, unit, max]) => <label className="setting-row" key={key}>
+            <strong>{label}</strong>
+            <span className="number"><input type="number" min="1" max={max} aria-label={`${label}${unit}`} value={draft[key] || ''} onChange={(event) => setDraft({ ...draft, [key]: Number(event.target.value) })} />{unit}</span>
+          </label>)}</div>
         </div>
       </Block>
       <Block title="提醒">
@@ -83,8 +81,12 @@ export function SettingsPage({ settings, conflicts, sync, isAdmin, onInvites, on
           }} /></label>
           <label className="toggle"><span><strong>桌面通知</strong></span><input type="checkbox" aria-label="桌面通知" checked={draft.notificationsEnabled} onChange={(event) => void toggleNotifications(event.target.checked)} /></label>
         </div>
-        <div><button className="button button--primary" type="submit" disabled={!settings}>保存设置</button></div>
       </Block>
+      {changed ? <div className="save-bar">
+        <span>设置有改动</span>
+        <button className="button button--ghost button--small" type="button" onClick={() => setDraft(saved)}>撤销</button>
+        <button className="button button--primary button--small" type="submit" disabled={!settings}>保存设置</button>
+      </div> : null}
     </form>
     <FontPicker onError={onError} />
     <ConflictCenter conflicts={conflicts} />
