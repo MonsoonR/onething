@@ -1,6 +1,7 @@
 import type { DailyTask, FocusSession } from '@kaoyan/contracts';
 import { Check, Library as LibraryIcon, MoreHorizontal, PencilLine, Play, RotateCw, SkipForward } from 'lucide-react';
 import { useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
+import { Brand } from '../../components/Brand';
 import { PRESETS, formatDuration } from '../../model.js';
 import type { OfflineOperationQueue } from '../../sync/queue';
 import { Glints, Scene } from './Scene';
@@ -74,7 +75,7 @@ export function NowPage({
     <main className={resting ? 'field field--rest' : 'field'} style={{ '--level': level } as CSSProperties}>
       <div className="field__sky">
       <Scene sound={timer && !resting ? ambient.kind : 'off'} still={paused} />
-      {timer ? <header className="field__top"><strong className="wordmark">一事</strong></header> : nav}
+      {timer ? <header className="field__top"><Brand /></header> : nav}
       <section className="field__body" aria-label={timer ? '当前计时器' : '准备专注'}>
         <p className="field__kicker" role="status">{kicker}</p>
         <h1>{title ?? (allDone ? '写下新的一件，或者就到这里' : '写下今天要做的第一件事')}</h1>

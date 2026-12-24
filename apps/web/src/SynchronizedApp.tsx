@@ -1,5 +1,6 @@
 import type { DailyTask, FocusSession, Settings, Task } from '@kaoyan/contracts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Brand } from './components/Brand';
 import { Modal } from './components.jsx';
 import { InvitationManagement } from './features/admin/InvitationManagement';
 import { AuthExperience } from './features/auth/AuthExperience';
@@ -222,7 +223,7 @@ function AppContent() {
 
   const isAdmin = session?.user.role === 'admin';
   const nav = <header className="top-nav">
-    <strong className="wordmark">一事</strong>
+    <Brand />
     <nav aria-label="主要导航">{NAV.map(([key, label]) => <a
       key={key}
       href={`#/${key}`}

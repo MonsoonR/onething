@@ -45,7 +45,7 @@ h3 { font-size: 18px; line-height: 1.4; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .stack { display: flex; flex-direction: column; gap: 20px; }
 .loading, .login-page.login-page--loading { display: grid; place-items: center; min-height: 100dvh; }
-.wordmark { font-size: 20px; }
+.brand { display: block; width: 74px; height: 36px; }
 .clock {
   font-family: "Barlow Semi Condensed", system-ui, sans-serif;
   font-weight: 500;
@@ -338,8 +338,6 @@ h3 { font-size: 18px; line-height: 1.4; }
 .login-page { display: flex; min-height: 100dvh; }
 .login-art { position: relative; flex: 1.4; display: flex; font-size: 18px; font-weight: 500; }
 .login-art .clock { display: block; margin-left: -.03em; font-size: clamp(96px, 16vw, 230px); }
-.brand { display: flex; align-items: center; gap: 10px; font-size: 20px; }
-.brand__mark { width: 36px; height: 36px; padding: 5px; border-radius: 50%; background: var(--surface); }
 .login-panel { flex: 1; display: grid; place-items: center; padding: 32px var(--gutter); }
 .login-card { display: flex; flex-direction: column; gap: 20px; width: 100%; max-width: 380px; }
 .login-secondary small { display: block; color: var(--muted); }
