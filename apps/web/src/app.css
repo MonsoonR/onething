@@ -117,7 +117,8 @@ h3 { font-size: 18px; line-height: 1.4; }
 .lengths button[aria-pressed="true"] { border-color: currentColor; }
 .lengths span { margin-left: 6px; }
 .ambient { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
-.ambient .lengths button { padding-inline: 12px; }
+.ambient .lengths { flex-wrap: wrap; }
+.ambient .lengths button { padding-inline: 12px; white-space: nowrap; }
 .ambient input { width: 130px; height: 44px; margin: 0; accent-color: var(--disc); }
 .line-form { display: flex; gap: 8px; }
 .line-form input { flex: 1; height: 52px; padding: 0 16px; border: 2px solid var(--edge); border-radius: 8px; background: var(--surface); color: var(--ink); }
@@ -316,6 +317,7 @@ h3 { font-size: 18px; line-height: 1.4; }
   .timeline li { grid-template-columns: minmax(0, 1fr) auto; }
   .timeline time { grid-column: 1 / -1; margin-bottom: -14px; }
   .lengths button { min-width: 40px; padding-inline: 4px; }
+  .ambient .lengths button { padding-inline: 8px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
