@@ -12,7 +12,6 @@ import { SyncNotice, SyncStatusPanel } from './features/sync/SyncStatusPanel';
 import { Library } from './features/tasks/Library';
 import { TaskForm, type TaskInput } from './features/tasks/TaskForm';
 import { notify, playChime, prepareSound } from './features/timer/alerts';
-import { AmbientPicker } from './features/timer/AmbientPicker';
 import { useAmbient } from './features/timer/ambient';
 import { planBreak } from './features/timer/auto-break';
 import { useTimerCompletion } from './features/timer/use-timer-completion';
@@ -237,7 +236,8 @@ function AppContent() {
   if (route === 'now') page = <NowPage
     nav={nav}
     notice={notice}
-    ambient={<AmbientPicker choice={ambient} onChange={setAmbient} />}
+    ambient={ambient}
+    onAmbient={setAmbient}
     todayTasks={todayTasks}
     current={current}
     sessions={sessions}

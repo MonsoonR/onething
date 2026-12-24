@@ -26,7 +26,13 @@ export const pwaOptions: Partial<VitePWAOptions> = {
     navigateFallback: 'index.html',
     navigateFallbackDenylist: [/^\/api(?:\/|$)/],
     globPatterns: ['**/*.{html,js,css,svg,png,woff2,webmanifest}'],
+    // The Chinese font is split into about 100 files; keep the ones a page has used.
+    globIgnores: ['**/lxgwwenkai*'],
     runtimeCaching: [{
+      urlPattern: /\/assets\/lxgwwenkai[^/]*\.woff2$/,
+      handler: 'CacheFirst',
+      options: { cacheName: 'chinese-font', expiration: { maxEntries: 120 } },
+    }, {
       urlPattern: /^\/api(?:\/|$)/,
       handler: 'NetworkOnly',
       method: 'GET',
@@ -45,7 +51,12 @@ const apiProxy = process.env.KAOYAN_API_ORIGIN
 
 export default defineConfig({
   base: '/',
-  build: { target: 'esnext', emptyOutDir: true },
+  build: {
+    target: 'esnext',
+    emptyOutDir: true,
+    // The content security policy allows fonts from this site only, not inline ones.
+    assetsInlineLimit: (file) => file.endsWith('.woff2') ? false : undefined,
+  },
   plugins: [react(), VitePWA(pwaOptions)],
   ...(apiProxy ? { server: { proxy: apiProxy }, preview: { proxy: apiProxy } } : {}),
 });

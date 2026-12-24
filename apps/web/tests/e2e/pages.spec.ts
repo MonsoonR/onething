@@ -65,7 +65,8 @@ test('every page works at every size', async ({ browser, page }, testInfo) => {
   await expect(page.getByRole('timer')).toHaveText(/^(50:00|49:)/);
   await expect(page.getByRole('button', { name: '暂停计时器' })).toBeVisible();
   expect(await loops()).toBe(0);
-  await page.getByRole('button', { name: '雨声' }).click();
+  await page.getByRole('button', { name: '声音：静音' }).click();
+  await page.getByRole('button', { name: '雨声', exact: true }).click();
   await expect.poll(loops).toBe(2);
   await page.getByLabel('环境音音量').fill('0.3');
   expect(await loops()).toBe(2);
@@ -78,7 +79,7 @@ test('every page works at every size', async ({ browser, page }, testInfo) => {
   });
   expect(await page.evaluate(() => {
     const notice = document.querySelector('.pwa-notice')!.getBoundingClientRect();
-    const controls = document.querySelector('.focus-actions')!.getBoundingClientRect();
+    const controls = document.querySelector('.dock')!.getBoundingClientRect();
     return notice.bottom <= controls.top || notice.top >= controls.bottom;
   })).toBe(true);
   await page.evaluate(() => document.querySelector('.pwa-notice')!.remove());

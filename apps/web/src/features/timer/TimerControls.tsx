@@ -1,6 +1,7 @@
-import { Pause, Play, Square } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { LoaderCircle, LogOut, Pause, Play } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Modal } from '../../components.jsx';
+import { DockButton } from './DockButton';
 import type { TimerViewState } from './timer-view-model';
 
 const EXIT_REASONS = [
@@ -36,11 +37,14 @@ export function TimerControls({
   onPause,
   onResume,
   onExit,
+  children,
 }: {
   state: TimerViewState;
   onPause: (reason: string) => void | Promise<unknown>;
   onResume: () => void | Promise<unknown>;
   onExit: (reason: string) => void | Promise<unknown>;
+  /** More dock buttons, placed between pause and exit. */
+  children?: ReactNode;
 }) {
   const [exitOpen, setExitOpen] = useState(false);
   const [selectedReason, setSelectedReason] = useState<string>('临时有事');
@@ -107,43 +111,32 @@ export function TimerControls({
     });
   };
 
-  if (pendingLabel && !exitOpen) {
-    return <div className="focus-actions">
-      <button className="button button--start" type="button" disabled>
-        {pendingLabel}
-      </button>
-      <span role="status" className="sr-only">{pendingLabel}</span>
-    </div>;
-  }
-
   return <>
-    <div className="focus-actions">
-      {state === 'running' ? <button
-        className="button button--start"
-        type="button"
-        aria-label="暂停计时器"
-        disabled={busy !== null}
-        onClick={() => void runControl(
-          'pausing', () => onPause('手动暂停'),
-        )}
-      ><Pause size={18} />暂停</button> : null}
-      {state === 'paused' ? <button
-        className="button button--start"
-        type="button"
-        aria-label="继续计时器"
-        disabled={busy !== null}
-        onClick={() => void runControl('resuming', onResume)}
-      ><Play size={18} />继续</button> : null}
-      {(state === 'running' || state === 'paused') ? <button
-        className="button button--on-field"
-        type="button"
+    <div className="dock">
+      {pendingLabel ? <DockButton main disabled icon={<LoaderCircle className="spin" size={28} />} label={pendingLabel} />
+        : state === 'paused' ? <DockButton
+          main
+          icon={<Play size={28} fill="currentColor" />}
+          label="继续"
+          aria-label="继续计时器"
+          onClick={() => void runControl('resuming', onResume)}
+        />
+          : <DockButton
+            main
+            icon={<Pause size={28} fill="currentColor" />}
+            label="暂停"
+            aria-label="暂停计时器"
+            onClick={() => void runControl('pausing', () => onPause('手动暂停'))}
+          />}
+      {children}
+      <DockButton
+        icon={<LogOut size={21} />}
+        label="提前退出"
         aria-label="提前退出计时器"
-        disabled={busy !== null}
+        disabled={pendingLabel !== undefined}
         onClick={() => setExitOpen(true)}
-      ><Square size={17} />提前退出</button> : null}
-      {busy ? <span role="status" className="sr-only">
-        {LOCAL_BUSY_LABELS[busy]}
-      </span> : null}
+      />
+      {pendingLabel && !exitOpen ? <span role="status" className="sr-only">{pendingLabel}</span> : null}
     </div>
     {!exitOpen && error ? <p className="form-error" role="alert">{error}</p> : null}
     <Modal

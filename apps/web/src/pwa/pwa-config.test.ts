@@ -37,4 +37,13 @@ describe('production PWA policy', () => {
         pattern.test('/api/export')),
     ).toBe(true);
   });
+
+  it('keeps used parts of the Chinese font without precaching all of it', () => {
+    const rule = pwaOptions.workbox?.runtimeCaching?.find((value) =>
+      value.urlPattern instanceof RegExp &&
+      value.urlPattern.test('https://example.test/assets/lxgwwenkaigbscreen-subset-4-abc.woff2'));
+    expect(rule?.handler).toBe('CacheFirst');
+    expect(rule?.urlPattern instanceof RegExp && rule.urlPattern.test('/api/export')).toBe(false);
+    expect(pwaOptions.workbox?.globIgnores).toContain('**/lxgwwenkai*');
+  });
 });

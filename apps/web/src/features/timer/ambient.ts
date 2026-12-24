@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { soundContext } from './alerts';
 
 export const AMBIENT_SOUNDS = [
-  ['off', '静音'], ['white', '白噪音'], ['rain', '雨声'], ['waves', '海浪'], ['brown', '低沉噪音'],
+  ['off', '静音'], ['white', '白噪音'], ['rain', '雨声'], ['waves', '海浪'], ['brown', '低鸣'],
 ] as const;
 export type AmbientKind = typeof AMBIENT_SOUNDS[number][0];
 export type AmbientChoice = { kind: AmbientKind; volume: number };

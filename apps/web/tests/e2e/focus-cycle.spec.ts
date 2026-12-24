@@ -28,6 +28,7 @@ test('a focus session ends on any page, rings, and rolls into one shared break',
   await addTask(a, '下一件事');
   await a.getByRole('button', { name: '开始专注：一分钟专注' }).click();
   await expect(a.getByRole('timer')).toBeVisible();
+  await a.getByRole('button', { name: '记一笔' }).click();
   await a.getByLabel('记下别的事').fill('回电话');
   await a.keyboard.press('Enter');
   await sync(b);

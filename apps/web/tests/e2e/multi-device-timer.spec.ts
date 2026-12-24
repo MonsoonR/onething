@@ -65,7 +65,7 @@ test('two isolated devices share, race, and reconcile one global timer', async (
     await sync(a);
     await contextA.setOffline(true);
     await a.getByRole('button', { name: '暂停计时器' }).click();
-    await expect(a.locator('.focus-actions').getByRole('status')).toContainText('正在暂停');
+    await expect(a.locator('.dock').getByRole('status')).toContainText('正在暂停');
     await exit(b, '临时有事');
     await contextA.setOffline(false);
     await sync(a);

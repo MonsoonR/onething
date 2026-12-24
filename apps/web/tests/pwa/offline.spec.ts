@@ -32,6 +32,10 @@ test('production PWA reopens offline from IndexedDB without caching API data', a
   if (!await page.evaluate(() => Boolean(navigator.serviceWorker.controller)))
     await page.reload({ waitUntil: 'domcontentloaded' });
   await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(page.locator('.now')).toBeVisible();
+  await expect.poll(() => page.evaluate(async () =>
+    (await (await caches.open('chinese-font')).keys()).length)).toBeGreaterThan(0);
 
   const cachedUrls = await page.evaluate(async () => {
     const urls: string[] = [];
@@ -49,6 +53,8 @@ test('production PWA reopens offline from IndexedDB without caching API data', a
   page = await context.newPage();
   await page.goto('/', { waitUntil: 'domcontentloaded' });
   await expect(page.locator('.now')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => [...document.fonts].some((font) =>
+    font.family.includes('LXGW WenKai') && font.status === 'loaded'))).toBe(true);
   await page.getByRole('button', { name: '从任务库添加' }).click();
   await expect(page.getByText('PWA 离线副本')).toBeVisible();
 

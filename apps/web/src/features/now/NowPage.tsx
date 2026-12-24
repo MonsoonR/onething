@@ -1,12 +1,15 @@
 import type { DailyTask, FocusSession } from '@kaoyan/contracts';
-import { Check, Library as LibraryIcon, MoreHorizontal } from 'lucide-react';
+import { Check, Library as LibraryIcon, MoreHorizontal, PencilLine, Play, RotateCw, SkipForward } from 'lucide-react';
 import { useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import { PRESETS, formatDuration } from '../../model.js';
 import type { OfflineOperationQueue } from '../../sync/queue';
 import { Glints, Scene } from './Scene';
+import { AmbientIcon, AmbientPicker } from '../timer/AmbientPicker';
+import { DockButton } from '../timer/DockButton';
 import { TimerControls } from '../timer/TimerControls';
 import { TimerIssue } from '../timer/TimerIssue';
 import { prepareSound } from '../timer/alerts';
+import { AMBIENT_SOUNDS, type AmbientChoice } from '../timer/ambient';
 import type { TimerStateSnapshot } from '../timer/use-timer-state';
 
 type Preset = DailyTask['timerPreset'];
@@ -16,13 +19,14 @@ function clockOf(seconds: number): string {
 }
 
 export function NowPage({
-  nav, notice, ambient, todayTasks, current, sessions, timerState, queue, offline, focusSeconds,
+  nav, notice, ambient, onAmbient, todayTasks, current, sessions, timerState, queue, offline, focusSeconds,
   leftovers, onSelect, onPreset, onStart, onBreakAgain, onBreakDone, onBreakSkip, onExit, onToggle,
   onQuickAdd, onPark, onEdit, onOpenLibrary, onCarry, onDismissLeftovers, onMessage,
 }: {
   nav: ReactNode;
   notice: ReactNode;
-  ambient: ReactNode;
+  ambient: AmbientChoice;
+  onAmbient: (choice: AmbientChoice) => void;
   todayTasks: readonly DailyTask[];
   current: DailyTask | null;
   sessions: readonly FocusSession[];
@@ -48,6 +52,7 @@ export function NowPage({
   onDismissLeftovers: () => void;
   onMessage: (message: string) => void;
 }) {
+  const [panel, setPanel] = useState<'sound' | 'note' | null>(null);
   const { viewModel, remainingMs, clockText } = timerState;
   const timer = viewModel.timer;
   const resting = timer !== null && timer.phase !== 'focus';
@@ -58,6 +63,7 @@ export function NowPage({
   const total = todayTasks.reduce((sum, task) => sum + spent(task.id), 0);
   const title = timer && 'taskTitle' in timer ? timer.taskTitle : current?.title;
   const allDone = todayTasks.length > 0 && todayTasks.every((task) => task.status === 'completed');
+  const soundName = AMBIENT_SOUNDS.find(([kind]) => kind === ambient.kind)![1];
   const level = timer ? Math.max(0, Math.min(1, remainingMs / (timer.plannedSeconds * 1_000))) : 1;
   const kicker = !timer ? current ? '现在做这一件' : allDone ? '今天的事都做完了' : '从一件事开始'
     : ending ? offline ? '已存在本机，联网后会记录' : '正在保存'
@@ -67,7 +73,7 @@ export function NowPage({
   return <div className={timer ? 'now now--running' : 'now'}>
     <main className={resting ? 'field field--rest' : 'field'} style={{ '--level': level } as CSSProperties}>
       <div className="field__sky">
-      <Scene />
+      <Scene sound={timer && !resting ? ambient.kind : 'off'} still={paused} />
       {timer ? <header className="field__top"><strong className="wordmark">一事</strong></header> : nav}
       <section className="field__body" aria-label={timer ? '当前计时器' : '准备专注'}>
         <p className="field__kicker" role="status">{kicker}</p>
@@ -82,7 +88,14 @@ export function NowPage({
         {notice}
         {viewModel.reconciliation ? <TimerIssue model={viewModel.reconciliation} queue={queue} onMessage={onMessage} />
           : !timer ? current ? <div className="start-row">
-            <button className="button button--start" type="button" aria-label={`开始专注：${current.title}`} disabled={current.status === 'active' || viewModel.pending} onClick={() => { prepareSound(); onStart(current); }}>开始专注</button>
+            <DockButton
+              main
+              icon={<Play size={28} fill="currentColor" />}
+              label="开始专注"
+              aria-label={`开始专注：${current.title}`}
+              disabled={current.status === 'active' || viewModel.pending}
+              onClick={() => { prepareSound(); setPanel(null); onStart(current); }}
+            />
             <div className="lengths" role="group" aria-label="专注时长">{(Object.keys(PRESETS) as Preset[]).map((preset) => <button
               key={preset}
               type="button"
@@ -98,9 +111,28 @@ export function NowPage({
                   onPause={(reason) => queue.pauseTimer(timer.id, reason)}
                   onResume={() => { prepareSound(); return queue.resumeTimer(timer.id); }}
                   onExit={onExit}
-                />
-                {ambient}
-                <LineForm className="park" label="记下别的事" placeholder="想到别的事？先记下来" action="记下" onSubmit={onPark} />
+                >
+                  <DockButton
+                    icon={<AmbientIcon kind={ambient.kind} size={21} />}
+                    label={ambient.kind === 'off' ? '声音' : soundName}
+                    aria-label={`声音：${soundName}`}
+                    aria-expanded={panel === 'sound'}
+                    onClick={() => setPanel(panel === 'sound' ? null : 'sound')}
+                  />
+                  <DockButton
+                    icon={<PencilLine size={21} />}
+                    label="记一笔"
+                    aria-expanded={panel === 'note'}
+                    onClick={() => setPanel(panel === 'note' ? null : 'note')}
+                  />
+                </TimerControls>
+                {panel ? <div className="panel" onKeyDown={(event) => { if (event.key === 'Escape') setPanel(null); }}>{panel === 'sound'
+                  ? <AmbientPicker choice={ambient} onChange={onAmbient} />
+                  : <LineForm autoFocus label="记下别的事" placeholder="想到别的事？先记下来" action="记下" onSubmit={async (text) => {
+                    const saved = await onPark(text);
+                    if (saved) setPanel(null);
+                    return saved;
+                  }} />}</div> : null}
               </>}
       </section>
     </main>
@@ -144,22 +176,22 @@ function BreakActions({ onAgain, onDone, onSkip, completed }: {
     try { await action(); } finally { setBusy(false); }
   };
   return <>
-    <div className="focus-actions">
-      {completed ? <button className="button button--start" type="button" disabled={busy} onClick={() => void run(onSkip)}>结束休息</button> : <>
-        <button className="button button--start" type="button" disabled={busy} onClick={() => { prepareSound(); void run(onAgain); }}>没做完，再来一段</button>
-        <button className="button button--on-field" type="button" disabled={busy} onClick={() => void run(onDone)}>做完了，换下一件</button>
-        <button className="button button--on-field" type="button" disabled={busy} onClick={() => void run(onSkip)}>结束休息</button>
+    <div className="dock">
+      {completed ? <DockButton main icon={<SkipForward size={26} />} label="结束休息" disabled={busy} onClick={() => void run(onSkip)} /> : <>
+        <DockButton main icon={<RotateCw size={28} />} label="再来一段" aria-label="没做完，再来一段" disabled={busy} onClick={() => { prepareSound(); void run(onAgain); }} />
+        <DockButton icon={<Check size={23} />} label="做完了" aria-label="做完了，换下一件" disabled={busy} onClick={() => void run(onDone)} />
+        <DockButton icon={<SkipForward size={20} />} label="结束休息" disabled={busy} onClick={() => void run(onSkip)} />
       </>}
     </div>
     <p>刚才的专注已经记下。不用急着选，先休息。</p>
   </>;
 }
 
-function LineForm({ label, placeholder, action, className = '', onSubmit }: {
+function LineForm({ label, placeholder, action, autoFocus = false, onSubmit }: {
   label: string;
   placeholder: string;
   action: string;
-  className?: string;
+  autoFocus?: boolean;
   onSubmit: (text: string) => Promise<boolean>;
 }) {
   const [text, setText] = useState('');
@@ -170,8 +202,8 @@ function LineForm({ label, placeholder, action, className = '', onSubmit }: {
     setBusy(true);
     try { if (await onSubmit(text)) setText(''); } finally { setBusy(false); }
   };
-  return <form className={`line-form ${className}`} onSubmit={submit}>
-    <input aria-label={label} placeholder={placeholder} maxLength={110} value={text} onChange={(event) => setText(event.target.value)} />
+  return <form className="line-form" onSubmit={submit}>
+    <input autoFocus={autoFocus} aria-label={label} placeholder={placeholder} maxLength={110} value={text} onChange={(event) => setText(event.target.value)} />
     <button className="button button--dark" type="submit">{action}</button>
   </form>;
 }
