@@ -82,7 +82,8 @@ export function outputOf(context: BaseAudioContext): GainNode {
     output = new GainNode(context, { gain: 0 });
     // Sudden sparks and claps stop here instead of clipping.
     const ceiling = new DynamicsCompressorNode(context, { threshold: -4, knee: 0, ratio: 20, attack: 0.002, release: 0.15 });
-    output.connect(ceiling).connect(new GainNode(context, { gain: 0.85 })).connect(context.destination);
+    // The mix has headroom to spare, and phone speakers need the level.
+    output.connect(new GainNode(context, { gain: 2 })).connect(ceiling).connect(new GainNode(context, { gain: 0.85 })).connect(context.destination);
     outputs.set(context, output);
   }
   return output;

@@ -653,7 +653,7 @@ input:-webkit-autofill { -webkit-text-fill-color: var(--ink); box-shadow: inset 
   .mobile-empty { display: block; }
   .page [data-mobile-hidden="true"] { display: none; }
   .section-nav { display: flex; position: sticky; top: env(safe-area-inset-top, 0px); z-index: 3; margin-inline: calc(-1 * var(--gutter)); padding: 4px var(--gutter); border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--sky) 68%, transparent); backdrop-filter: blur(22px); }
-  .section-nav a { position: relative; display: grid; place-items: center; flex: 1; min-height: 44px; text-decoration: none; color: var(--muted); }
+  .section-nav a { position: relative; display: grid; place-items: center; flex: 1; min-height: 48px; text-decoration: none; color: var(--muted); }
   .section-nav a[aria-current] { font-weight: 600; color: var(--ink); }
   .section-nav a[aria-current]::after { content: ""; position: absolute; bottom: -4px; width: 2em; height: 3px; border-radius: 4px; background: var(--sun-press); }
   .settings-page, .review { padding-block: 16px 32px; gap: 20px; }
@@ -742,12 +742,12 @@ input:-webkit-autofill { -webkit-text-fill-color: var(--ink); box-shadow: inset 
 .segment--on { background: var(--solid); color: var(--on-solid); }
 .segment input { position: absolute; opacity: 0; }
 .segment:has(:focus-visible) { outline: 3px solid var(--ring); outline-offset: -5px; }
-.toggle, .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 72px; padding-block: 8px; }
+.toggle, .setting-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; min-height: 72px; padding-block: 8px; }
 .toggle { cursor: pointer; }
 .setting-row > .button { flex: none; }
 .numbers { border-top: 1px solid var(--line); margin-bottom: -16px; }
 .numbers .setting-row + .setting-row { border-top: 1px solid var(--line); }
-.number { flex: none; display: flex; align-items: center; gap: 10px; min-width: 9.5rem; color: var(--muted); }
+.number { flex: 0 1 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-width: 9.5rem; color: var(--muted); }
 .number input { width: 5rem; min-height: 48px; padding: 0 8px; border: 2px solid var(--edge); border-radius: 24px; background: var(--surface); color: var(--ink); text-align: center; appearance: textfield; }
 .number input::-webkit-inner-spin-button { appearance: none; }
 .save-bar { position: sticky; z-index: 4; bottom: max(16px, env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; align-self: center; padding: 8px 8px 8px 24px; border-radius: 34px; background: var(--float); box-shadow: 0 16px 48px -12px var(--shade); animation: rise .3s cubic-bezier(.2, .8, .2, 1); }

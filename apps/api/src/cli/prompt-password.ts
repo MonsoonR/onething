@@ -9,7 +9,7 @@ export async function promptHidden(label: string): Promise<string> {
   try {
     return await new Promise<string>((resolve, reject) => {
       let value = '';
-      const onData = (key: string) => {
+      const onKey = (key: string) => {
         if (key === '\u0003') {
           stdin.off('data', onData);
           reject(new Error('Password input cancelled'));
@@ -21,6 +21,13 @@ export async function promptHidden(label: string): Promise<string> {
           value = value.slice(0, -1);
         } else if (key >= ' ') {
           value += key;
+        }
+      };
+      // A paste arrives as one piece and can end with a line break.
+      const onData = (keys: string) => {
+        for (const key of keys) {
+          onKey(key);
+          if (key === '\u0003' || key === '\r' || key === '\n') return;
         }
       };
       stdin.on('data', onData);
