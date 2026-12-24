@@ -44,14 +44,14 @@ export function TaskForm({ initial, defaultPreset, subjects, onSave, onCancel, o
     </div>
     <PresetPicker label="计时模式" value={preset} onChange={setPreset} />
     {error ? <p className="form-error" role="alert">{error}</p> : null}
-    {onMove || onDelete ? <div className="form-tools">
-      {onMove ? <>
-        <button className="button button--ghost" type="button" onClick={() => onMove(-1)}><ArrowUp size={16} />上移</button>
-        <button className="button button--ghost" type="button" onClick={() => onMove(1)}><ArrowDown size={16} />下移</button>
-      </> : null}
-      {onDelete ? <button className="button button--danger-ghost" type="button" onClick={onDelete}><Trash2 size={16} />删除</button> : null}
-    </div> : null}
     <div className="form-actions">
+      {onMove || onDelete ? <div className="form-tools">
+        {onMove ? <>
+          <button className="button button--ghost" type="button" onClick={() => onMove(-1)}><ArrowUp size={16} />上移</button>
+          <button className="button button--ghost" type="button" onClick={() => onMove(1)}><ArrowDown size={16} />下移</button>
+        </> : null}
+        {onDelete ? <button className="button button--danger-ghost" type="button" onClick={onDelete}><Trash2 size={16} />删除</button> : null}
+      </div> : null}
       <button className="button button--ghost" type="button" onClick={onCancel}>取消</button>
       <button className="button button--primary" type="submit" disabled={busy}>保存任务</button>
     </div>

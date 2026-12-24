@@ -25,7 +25,7 @@ export const pwaOptions: Partial<VitePWAOptions> = {
     cleanupOutdatedCaches: true,
     navigateFallback: 'index.html',
     navigateFallbackDenylist: [/^\/api(?:\/|$)/],
-    globPatterns: ['**/*.{html,js,css,svg,png,woff2,webmanifest}'],
+    globPatterns: ['**/*.{html,js,css,svg,png,woff2,mp3,webmanifest}'],
     // Fonts come in many files, about 100 for a Chinese one; keep the ones a page has used.
     globIgnores: ['**/lxgwwenkai*', '**/noto-*.woff2', '**/tiktok-*.woff2'],
     runtimeCaching: [{

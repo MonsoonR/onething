@@ -94,8 +94,9 @@ function AppContent() {
     .sort((left, right) => left.sortOrder - right.sortOrder || left.createdAt.localeCompare(right.createdAt)), [dailyTasks, today]);
   const { timer, pending } = timerState.viewModel;
   const reconciling = timerState.viewModel.reconciliation !== null;
+  const soundFailed = useCallback((name: string) => toast(`${name}没能加载，联网后再试`, true), [toast]);
   const [ambient, setAmbient] = useAmbient(timer?.phase === 'focus' && !reconciling &&
-    ['starting', 'running', 'resuming'].includes(timer.status));
+    ['starting', 'running', 'resuming'].includes(timer.status), soundFailed);
   const nextOrder = todayTasks.reduce((max, task) => Math.max(max, task.sortOrder + 1), 0);
   const current = (timer ? dailyTasks.find((task) => task.id === timer.dailyTaskId) : null) ??
     todayTasks.find((task) => task.id === selectedId && task.status !== 'completed') ??
@@ -233,7 +234,7 @@ function AppContent() {
     <nav aria-label="主要导航">{NAV.map(([key, label]) => <a
       key={key}
       href={`#/${key}`}
-      aria-current={route === key ? 'page' : undefined}
+      aria-current={route === key || (route === 'invites' && key === 'settings') ? 'page' : undefined}
       onClick={(event) => { event.preventDefault(); go(key); }}
     >{label}{key === 'now' && timer && route !== 'now' ? ` ${timerState.clockText}` : ''}</a>)}</nav>
   </header>;

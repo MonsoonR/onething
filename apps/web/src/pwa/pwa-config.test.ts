@@ -38,6 +38,10 @@ describe('production PWA policy', () => {
     ).toBe(true);
   });
 
+  it('keeps the recorded sounds for use offline', () => {
+    expect(pwaOptions.workbox?.globPatterns?.[0]).toContain('mp3');
+  });
+
   it('keeps used parts of the chosen fonts without precaching all of them', () => {
     const rule = pwaOptions.workbox?.runtimeCaching?.find((value) =>
       value.urlPattern instanceof RegExp &&

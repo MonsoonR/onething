@@ -68,6 +68,15 @@ test('production PWA reopens offline from IndexedDB without caching API data', a
   await page.reload({ waitUntil: 'domcontentloaded' });
   expect(await countPending(page)).toBe(pendingBefore);
 
+  // Every recorded sound is there without a network.
+  const sounds = await page.evaluate(async () => {
+    const files: string[] = [];
+    for (const name of await caches.keys())
+      for (const request of await (await caches.open(name)).keys())
+        if (new URL(request.url).pathname.endsWith('.mp3')) files.push(request.url);
+    return Promise.all(files.map(async (file) => (await (await fetch(file)).arrayBuffer()).byteLength > 50_000));
+  });
+  expect(sounds).toEqual(Array(6).fill(true));
   await context.setOffline(false);
   await expect.poll(async () => {
     await page.reload({ waitUntil: 'domcontentloaded' });

@@ -3,7 +3,7 @@ import { Check, Library as LibraryIcon, MoreHorizontal, PencilLine, Play, Rotate
 import { useEffect, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import { Brand } from '../../components/Brand';
 import { useLinger } from '../../components/use-linger';
-import { PRESETS, formatDuration } from '../../model.js';
+import { PRESETS, formatDuration, subjectLabel } from '../../model.js';
 import type { OfflineOperationQueue } from '../../sync/queue';
 import { FINDS, finishedSessions, foundBy } from './finds';
 import { Scene, Water } from './Scene';
@@ -81,6 +81,10 @@ export function NowPage({
     : ending ? offline ? '已存在本机，联网后会记录' : '正在保存'
       : resting ? timer.phase === 'long_break' ? '长休息' : '休息一下'
         : paused ? '已暂停' : '';
+  const about = current ? [
+    current.subject === 'other' ? '' : subjectLabel(current.subject),
+    current.pomodoroTarget > 1 ? `${current.pomodoroCompleted}/${current.pomodoroTarget} 个番茄` : '',
+  ].filter(Boolean).join(' · ') : '';
   const count = finishedSessions(sessions);
   const arrived = resting && !ending ? FINDS.find((find) => find.need === count) : undefined;
 
@@ -106,7 +110,7 @@ export function NowPage({
       {timer ? <header className="field__top"><Brand /></header> : nav}
       <section className="field__body" aria-label={timer ? '当前计时器' : '准备专注'}>
         <p className="field__status" role="status">{status}</p>
-        <h1>{title ?? (allDone ? '今天的事都做完了' : '今天先做哪一件？')}</h1>
+        {title ? null : <h1>{allDone ? '今天的事都做完了' : '今天先做哪一件？'}</h1>}
         {timer
           ? <div className="clock" role="timer" aria-label={`剩余时间 ${clockText}`}>{clockText}</div>
           : current ? <div className="clock">{clockOf(focusSeconds[current.timerPreset])}</div> : null}
@@ -117,11 +121,13 @@ export function NowPage({
           aria-label={`${focusSeconds[preset] / 60} 分钟${preset === 'custom' ? '（自定义）' : ''}`}
           onClick={() => { if (current.timerPreset !== preset) onPreset(current, preset); }}
         >{focusSeconds[preset] / 60}</button>)}<span>分钟</span></div> : null}
+        {arrived ? <p className="field__arrived">海上多了{arrived.one}</p> : null}
       </section>
       </div>
       <section className="field__actions" aria-label="操作">
         <Water sounds={weather} still={paused} />
         {notice}
+        {title ? <div className="field__task">{about ? <p>{about}</p> : null}<h1>{title}</h1></div> : null}
         {viewModel.reconciliation ? <TimerIssue model={viewModel.reconciliation} queue={queue} onMessage={onMessage} />
           : !timer ? current ? <div className="dock">
             <DockButton
@@ -133,7 +139,7 @@ export function NowPage({
               onClick={() => { prepareSound(); setPanel(null); onStart(current); }}
             />
           </div> : null
-            : resting ? ending ? null : <BreakActions onAgain={onBreakAgain} onDone={onBreakDone} onSkip={onBreakSkip} completed={current?.status === 'completed'} arrived={arrived?.one} />
+            : resting ? ending ? null : <BreakActions onAgain={onBreakAgain} onDone={onBreakDone} onSkip={onBreakSkip} completed={current?.status === 'completed'} />
               : <>
                 <TimerControls
                   state={timer.status}
@@ -207,13 +213,11 @@ function FinishTime({ seconds }: { seconds: number }) {
     : `还要约 ${formatDuration(seconds)}`}</span>;
 }
 
-function BreakActions({ onAgain, onDone, onSkip, completed, arrived }: {
+function BreakActions({ onAgain, onDone, onSkip, completed }: {
   onAgain: () => Promise<void>;
   onDone: () => Promise<void>;
   onSkip: () => Promise<void>;
   completed: boolean;
-  /** What the session that just ended brought to the sea. */
-  arrived: string | undefined;
 }) {
   const [busy, setBusy] = useState(false);
   const run = async (action: () => Promise<void>) => {
@@ -221,16 +225,13 @@ function BreakActions({ onAgain, onDone, onSkip, completed, arrived }: {
     setBusy(true);
     try { await action(); } finally { setBusy(false); }
   };
-  return <>
-    <div className="dock dock--even">
-      {completed ? <DockButton main icon={<SkipForward size={22} />} label="结束休息" disabled={busy} onClick={() => void run(onSkip)} /> : <>
-        <DockButton icon={<Check size={20} />} label="做完了" aria-label="做完了，换下一件" disabled={busy} onClick={() => void run(onDone)} />
-        <DockButton main icon={<RotateCw size={22} />} label="再来一段" aria-label="没做完，再来一段" disabled={busy} onClick={() => { prepareSound(); void run(onAgain); }} />
-        <DockButton icon={<SkipForward size={20} />} label="结束休息" disabled={busy} onClick={() => void run(onSkip)} />
-      </>}
-    </div>
-    {arrived ? <p>海上多了{arrived}</p> : null}
-  </>;
+  return <div className="dock dock--even">
+    {completed ? <DockButton main icon={<SkipForward size={22} />} label="结束休息" disabled={busy} onClick={() => void run(onSkip)} /> : <>
+      <DockButton icon={<Check size={20} />} label="做完了" aria-label="做完了，换下一件" disabled={busy} onClick={() => void run(onDone)} />
+      <DockButton main icon={<RotateCw size={22} />} label="再来一段" aria-label="没做完，再来一段" disabled={busy} onClick={() => { prepareSound(); void run(onAgain); }} />
+      <DockButton icon={<SkipForward size={20} />} label="结束休息" disabled={busy} onClick={() => void run(onSkip)} />
+    </>}
+  </div>;
 }
 
 function LineForm({ label, placeholder, action, autoFocus = false, onSubmit }: {

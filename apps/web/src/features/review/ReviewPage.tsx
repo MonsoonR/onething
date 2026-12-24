@@ -55,8 +55,8 @@ export function ReviewPage({ sessions }: { sessions: readonly FocusSession[] }) 
   return <main className="page review">
     <header className="page-header">
       <h1>{week.totalSeconds ? `${name}专注了 ${formatDuration(week.totalSeconds)}` : `${name}还没有专注记录`}</h1>
-      <p>{week.completed} 段完整专注{offset !== 0 && previous.totalSeconds && Math.abs(change) >= 60
-        ? `，比前一周${change > 0 ? '多' : '少'} ${formatDuration(Math.abs(change))}` : ''}</p>
+      {week.totalSeconds ? <p>{week.completed} 段完整专注{offset !== 0 && previous.totalSeconds && Math.abs(change) >= 60
+        ? `，比前一周${change > 0 ? '多' : '少'} ${formatDuration(Math.abs(change))}` : ''}</p> : null}
     </header>
     <div className="review__columns">
     <section className="card">

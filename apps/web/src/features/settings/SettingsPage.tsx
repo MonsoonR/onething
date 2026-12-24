@@ -1,10 +1,12 @@
 import type { Conflict, Settings } from '@kaoyan/contracts';
+import { ChevronDown } from 'lucide-react';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Block } from '../../components/Block';
 import { DEFAULT_SETTINGS } from '../../model.js';
 import { ConflictCenter } from '../conflicts/ConflictCenter';
 import { AccountPanel } from '../devices/AccountPanel';
 import { PresetPicker } from '../tasks/TaskForm';
+import { CC_BY_URL, CREDITS } from './credits';
 import { FontPicker } from './FontPicker';
 import { playChime, prepareSound, requestNotifications } from '../timer/alerts';
 
@@ -100,5 +102,17 @@ export function SettingsPage({ settings, conflicts, sync, isAdmin, onInvites, on
     {isAdmin ? <Block title="管理">
       <div className="card card--rows"><div className="setting-row"><span><strong>邀请新用户</strong></span><button className="button button--outline button--small" type="button" onClick={onInvites}>邀请管理</button></div></div>
     </Block> : null}
+    <Block title="关于">
+      <details className="card card--rows fold">
+        <summary><strong>环境音录音来源</strong><ChevronDown size={18} aria-hidden="true" /></summary>
+        <div className="credits">
+          <ul>{CREDITS.map((credit) => <li key={credit.sound}>
+            <strong>{credit.sound}</strong>
+            <span><a href={credit.url} target="_blank" rel="noreferrer">{credit.title}</a><small>{credit.by} · {credit.licence}</small></span>
+          </li>)}</ul>
+          <p className="muted">录音经过剪辑和响度调整。<a href={CC_BY_URL} target="_blank" rel="noreferrer">CC BY 4.0 授权说明</a></p>
+        </div>
+      </details>
+    </Block>
   </main>;
 }

@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { soundContext } from './alerts';
+import { loadRecording, type Recorded } from './recordings';
 
 export const AMBIENT_SOUNDS = [
   ['rain', '雨声'], ['waves', '海浪'], ['wind', '风声'], ['thunder', '远雷'],
@@ -15,7 +16,9 @@ export const MIN_VOLUME = 0.05;
 const KEY = 'onething-ambient';
 const LOOP_SECONDS = 12;
 const SEAM_SECONDS = 0.5;
-const FADE_SECONDS = 0.4;
+/** Sounds come and go slowly, the way weather does. */
+const FADE_IN_SECONDS = 1.6;
+const FADE_OUT_SECONDS = 1;
 
 export function readAmbient(raw: string | null): AmbientMix {
   try {
@@ -30,13 +33,15 @@ export function readAmbient(raw: string | null): AmbientMix {
   } catch { return {}; }
 }
 
-/** Every sound goes through one limiter, so a full mix does not distort. */
+/** Every sound goes through one gentle limiter: a full mix does not distort, and a wave does not push the rain aside. */
 const outputs = new WeakMap<AudioContext, AudioNode>();
 function outputOf(context: AudioContext): AudioNode {
   let output = outputs.get(context);
   if (!output) {
-    output = context.createDynamicsCompressor();
-    output.connect(context.destination);
+    output = new DynamicsCompressorNode(context, { threshold: -14, knee: 14, ratio: 3, attack: 0.02, release: 0.4 });
+    // Sudden sparks and claps stop here instead of clipping.
+    const ceiling = new DynamicsCompressorNode(context, { threshold: -4, knee: 0, ratio: 20, attack: 0.002, release: 0.15 });
+    output.connect(ceiling).connect(context.destination);
     outputs.set(context, output);
   }
   return output;
@@ -64,148 +69,114 @@ export function noiseLoop(rate: number, color: 'white' | 'brown', random = Math.
   return loop;
 }
 
-/** A sound that is drawn once into a loop. Nothing in it sounds across the seam. */
-interface Drawn { rate: number; draw: (rate: number, random?: () => number) => Float32Array<ArrayBuffer> }
-
-/** A campfire: sparks of every size, each a very short burst that dies away. */
-export function crackleLoop(rate: number, random = Math.random): Float32Array<ArrayBuffer> {
-  const loop = new Float32Array(Math.floor(rate * LOOP_SECONDS));
-  for (let spark = 0; spark < LOOP_SECONDS * 9; spark += 1) {
-    const size = random() ** 3;
-    const length = Math.floor(rate * (0.004 + size * 0.03));
-    const start = Math.floor(random() * (loop.length - length));
-    for (let index = 0; index < length; index += 1) {
-      loop[start + index]! += (random() * 2 - 1) * (0.12 + size * 0.5) * (1 - index / length) ** 3;
-    }
-  }
-  return loop.map((value) => Math.max(-0.95, Math.min(0.95, value)));
+/** Where a playing recording is, so that the picture can move with it. */
+export interface Motion {
+  strength: readonly number[];
+  seconds: number;
+  /** Seconds into the loop. */
+  at: () => number;
+}
+let motions: ReadonlyMap<AmbientKind, Motion> = new Map();
+const watchers = new Set<() => void>();
+function setMotion(kind: AmbientKind, motion: Motion | undefined): void {
+  const next = new Map(motions);
+  if (motion) next.set(kind, motion);
+  else next.delete(kind);
+  motions = next;
+  watchers.forEach((watcher) => watcher());
+}
+function watchMotions(watcher: () => void) {
+  watchers.add(watcher);
+  return () => { watchers.delete(watcher); };
+}
+const currentMotions = () => motions;
+export function useMotions(): ReadonlyMap<AmbientKind, Motion> {
+  return useSyncExternalStore(watchMotions, currentMotions);
 }
 
-/** Three crickets, each with its own pitch, distance and pace. */
-export function cricketLoop(rate: number): Float32Array<ArrayBuffer> {
-  const loop = new Float32Array(Math.floor(rate * LOOP_SECONDS));
-  for (const [pitch, level, every, offset] of [[4_350, 0.3, 1.5, 0.2], [3_900, 0.16, 2, 0.9], [4_800, 0.08, 1, 0.55]] as const) {
-    for (let at = offset; at + 0.3 < LOOP_SECONDS; at += every) {
-      for (let pulse = 0; pulse < 4; pulse += 1) {
-        const start = Math.floor((at + pulse * 0.055) * rate);
-        const length = Math.floor(rate * 0.038);
-        for (let index = 0; index < length; index += 1) {
-          loop[start + index]! += Math.sin(2 * Math.PI * pitch * index / rate) *
-            Math.sin(Math.PI * index / length) ** 2 * level * (0.55 + pulse * 0.15);
-        }
-      }
-    }
-  }
-  return loop;
-}
-
-/** Seconds into the loop at which thunder starts to roll. The lightning in app.css comes just before. */
-const THUNDER_AT = [5, 28] as const;
-export const THUNDER_SECONDS = 48;
-
-/** Far thunder: a slow swell of deep noise that rolls a few times before it is gone. */
-export function thunderLoop(rate: number, random = Math.random): Float32Array<ArrayBuffer> {
-  const loop = new Float32Array(Math.floor(rate * THUNDER_SECONDS));
-  let last = 0;
-  for (const at of THUNDER_AT) {
-    const rolls = Array.from({ length: 6 }, (_, index) => ({ at: index * 1.3 + random(), size: (1 - index / 7) * (0.5 + random() * 0.5) }));
-    const length = Math.floor(rate * 13);
-    for (let index = 0; index < length; index += 1) {
-      const seconds = index / rate;
-      let level = 0;
-      for (const roll of rolls) {
-        const age = seconds - roll.at;
-        if (age > 0) level += roll.size * Math.min(1, age / 0.35) * Math.exp(-age / 1.1);
-      }
-      last = (last + 0.02 * (random() * 2 - 1)) / 1.02;
-      loop[Math.floor(at * rate) + index] = Math.max(-0.95, Math.min(0.95, last * 5 * level * Math.min(1, (13 - seconds) / 2)));
-    }
-  }
-  return loop;
-}
+/**
+ * How each recording is played: its level, and the speeds of its layers. A short recording gets two
+ * layers at different speeds, so that it does not repeat in the same way.
+ */
+const RECORDED: Record<Recorded, { level: number; speeds?: readonly number[] }> = {
+  rain: { level: 1.9 },
+  waves: { level: 1.6 },
+  wind: { level: 0.9, speeds: [1, 0.79] },
+  thunder: { level: 1.2 },
+  fire: { level: 1.7 },
+  crickets: { level: 1.6 },
+};
 
 /** Starts a sound and returns the function that fades it out. */
-function play(context: AudioContext, kind: AmbientKind, volume: number) {
+function play(context: AudioContext, kind: AmbientKind, volume: number, onFail: () => void) {
   const master = context.createGain();
-  master.gain.setValueAtTime(0, context.currentTime);
-  master.gain.setTargetAtTime(volume, context.currentTime, FADE_SECONDS / 3);
+  master.gain.value = 0;
   master.connect(outputOf(context));
   const nodes: AudioScheduledSourceNode[] = [];
-  const swell = (target: AudioParam, seconds: number, depth: number) => {
-    const wave = context.createOscillator();
-    wave.frequency.value = 1 / seconds;
-    const amount = context.createGain();
-    amount.gain.value = depth;
-    wave.connect(amount).connect(target);
-    wave.start();
-    nodes.push(wave);
-  };
-  const noise = (color: 'white' | 'brown' | Drawn, level: number, filter?: [type: BiquadFilterType, frequency: number, sway?: number]) => {
-    const rate = typeof color === 'string' ? context.sampleRate : color.rate;
-    const data = typeof color === 'string' ? noiseLoop(rate, color) : color.draw(rate);
-    const buffer = context.createBuffer(1, data.length, rate);
-    buffer.copyToChannel(data, 0);
+  let wanted = volume;
+  let stopped = false;
+  const fadeIn = () => master.gain.setTargetAtTime(wanted, context.currentTime, FADE_IN_SECONDS / 3);
+  const loop = (buffer: AudioBuffer, level: number, { speed = 1, offset = 0, lowpass }: { speed?: number; offset?: number; lowpass?: number } = {}) => {
     const source = context.createBufferSource();
     source.buffer = buffer;
     source.loop = true;
+    source.playbackRate.value = speed;
     const gain = context.createGain();
     gain.gain.value = level;
-    if (filter) {
-      const biquad = context.createBiquadFilter();
-      [biquad.type, biquad.frequency.value] = filter;
-      if (filter[2]) swell(biquad.frequency, 19, filter[2]);
-      source.connect(biquad).connect(gain);
-    } else source.connect(gain);
+    if (lowpass) source.connect(new BiquadFilterNode(context, { type: 'lowpass', frequency: lowpass })).connect(gain);
+    else source.connect(gain);
     gain.connect(master);
-    source.start();
+    source.start(0, offset);
     nodes.push(source);
-    return gain;
   };
-  if (kind === 'white') noise('white', 0.6, ['lowpass', 9000]);
-  if (kind === 'brown') noise('brown', 1);
-  if (kind === 'rain') {
-    swell(noise('white', 0.4, ['highpass', 1400]).gain, 17, 0.07);
-    noise('brown', 0.35);
-  }
-  if (kind === 'waves') {
-    swell(noise('white', 0.3, ['lowpass', 900]).gain, 9, 0.24);
-    swell(noise('brown', 0.5).gain, 13, 0.3);
-  }
-  if (kind === 'wind') {
-    swell(noise('white', 1.8, ['bandpass', 420, 190]).gain, 11, 0.95);
-    swell(noise('white', 0.36, ['bandpass', 1300, 500]).gain, 7, 0.26);
-  }
-  if (kind === 'thunder') {
-    noise({ rate: 11_025, draw: thunderLoop }, 1.5, ['lowpass', 420]);
-    noise('brown', 0.16);
-  }
-  if (kind === 'fire') {
-    noise({ rate: 22_050, draw: crackleLoop }, 0.9, ['highpass', 700]);
-    swell(noise('brown', 0.45, ['lowpass', 500]).gain, 5, 0.12);
-  }
-  if (kind === 'crickets') {
-    noise({ rate: 22_050, draw: cricketLoop }, 0.75);
-    noise('brown', 0.12);
-  }
+  const noise = (color: 'white' | 'brown', level: number, lowpass?: number) => {
+    // Each ear hears its own noise, which sounds wide instead of inside the head.
+    const channels = [noiseLoop(context.sampleRate, color), noiseLoop(context.sampleRate, color)];
+    const buffer = context.createBuffer(2, channels[0]!.length, context.sampleRate);
+    channels.forEach((samples, channel) => buffer.copyToChannel(samples, channel));
+    loop(buffer, level, lowpass ? { lowpass } : {});
+  };
+  if (kind === 'white' || kind === 'brown') {
+    if (kind === 'white') noise('white', 1.1, 5_000);
+    else noise('brown', 0.8, 900);
+    fadeIn();
+  } else void loadRecording(kind).then(({ buffer, strength }) => {
+    if (stopped) return;
+    const { level, speeds = [1] } = RECORDED[kind];
+    // Thunder starts from the top, a few seconds before its first clap; the rest starts anywhere.
+    const offset = kind === 'thunder' ? 0 : Math.random() * buffer.duration;
+    const started = context.currentTime;
+    speeds.forEach((speed, layer) => loop(buffer, level, { speed, offset: (offset + layer * buffer.duration / 2) % buffer.duration }));
+    // Between two claps there is still air.
+    if (kind === 'thunder') noise('brown', 0.1, 400);
+    fadeIn();
+    setMotion(kind, { strength, seconds: buffer.duration, at: () => (offset + context.currentTime - started) % buffer.duration });
+  }).catch(() => { if (!stopped) onFail(); });
   return {
-    setVolume: (value: number) => master.gain.setTargetAtTime(value, context.currentTime, 0.05),
+    setVolume: (value: number) => {
+      wanted = value;
+      // Before the recording is there, nothing plays yet.
+      if (nodes.length) master.gain.setTargetAtTime(value, context.currentTime, 0.05);
+    },
     stop: () => {
+      stopped = true;
+      setMotion(kind, undefined);
       master.gain.cancelScheduledValues(context.currentTime);
-      master.gain.setTargetAtTime(0, context.currentTime, FADE_SECONDS / 3);
-      nodes.forEach((node) => node.stop(context.currentTime + FADE_SECONDS * 2));
-      globalThis.setTimeout(() => master.disconnect(), FADE_SECONDS * 3_000);
+      master.gain.setTargetAtTime(0, context.currentTime, FADE_OUT_SECONDS / 3);
+      nodes.forEach((node) => node.stop(context.currentTime + FADE_OUT_SECONDS * 2));
+      globalThis.setTimeout(() => master.disconnect(), FADE_OUT_SECONDS * 3_000);
     },
   };
 }
 
 /** Plays the chosen sounds while `playing`. The mix stays on this device. */
-export function useAmbient(playing: boolean) {
+export function useAmbient(playing: boolean, onFail: (name: string) => void) {
   const [mix, setMix] = useState<AmbientMix>(() => {
     try { return readAmbient(globalThis.localStorage?.getItem(KEY) ?? null); } catch { return {}; }
   });
   const running = useRef(new Map<AmbientKind, ReturnType<typeof play>>());
   useEffect(() => {
-    for (const [kind] of AMBIENT_SOUNDS) {
+    for (const [kind, name] of AMBIENT_SOUNDS) {
       const volume = playing ? mix[kind] : undefined;
       const sound = running.current.get(kind);
       if (volume === undefined) {
@@ -214,10 +185,14 @@ export function useAmbient(playing: boolean) {
       } else if (sound) sound.setVolume(volume);
       else {
         const context = soundContext();
-        if (context) running.current.set(kind, play(context, kind, volume));
+        if (context) running.current.set(kind, play(context, kind, volume, () => {
+          // Off again, so that the next change of the mix or the timer tries once more.
+          running.current.delete(kind);
+          onFail(name);
+        }));
       }
     }
-  }, [mix, playing]);
+  }, [mix, onFail, playing]);
   useEffect(() => {
     const sounds = running.current;
     return () => {

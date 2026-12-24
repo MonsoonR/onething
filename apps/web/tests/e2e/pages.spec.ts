@@ -67,15 +67,18 @@ test('every page works at every size', async ({ browser, page }, testInfo) => {
   expect(await loops()).toBe(0);
   await page.getByRole('button', { name: '声音：静音' }).click();
   await page.getByRole('button', { name: '雨声', exact: true }).click();
-  await expect.poll(loops).toBe(2);
+  await expect.poll(loops).toBe(1);
   await page.getByRole('button', { name: '海浪', exact: true }).click();
-  await expect.poll(loops).toBe(4);
+  await expect.poll(loops).toBe(2);
+  // The sea rides on the recording.
+  await expect.poll(() => page.locator('.scene__swell').first().evaluate((sea) =>
+    sea.getAnimations().some((animation) => animation.effect?.getTiming().iterations === Infinity))).toBe(true);
   await page.getByLabel('海浪音量').fill('0.3');
   // The waves are as high as the sound is loud.
   const waves = () => page.locator('.scene').evaluate((scene) => scene.style.getPropertyValue('--waves'));
   expect(await waves()).toBe('0.3');
   await expect(page.getByLabel('雨声音量')).toHaveValue('0.5');
-  expect(await loops()).toBe(4);
+  expect(await loops()).toBe(2);
   await capture(page, testInfo, '05-focus');
   const sky = () => page.locator('.field').evaluate((field) => getComputedStyle(field).backgroundColor);
   const day = await sky();

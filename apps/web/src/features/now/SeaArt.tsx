@@ -96,7 +96,7 @@ export function Campfire() {
 }
 
 export function WindLines() {
-  return <svg className="wind-lines" viewBox="0 0 1000 400" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  return <svg className="wind-lines" data-ride="gust" viewBox="0 0 1000 400" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
     <path pathLength="100" d="M-40 110C160 80 260 150 460 112 560 94 640 120 720 104" />
     <path pathLength="100" d="M260 236C460 206 560 268 760 232 860 216 940 240 1040 226" />
     <path pathLength="100" d="M420 60C600 40 760 84 1040 44" />

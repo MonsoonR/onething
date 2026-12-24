@@ -138,6 +138,9 @@ h3 { font-size: 1.1875rem; line-height: 1.4; }
 }
 /* Lets everything that depends on the width of the list move together when it leaves. */
 @property --side { syntax: "<length>"; inherits: true; initial-value: 0px; }
+/* Where the middle of the sun is and how big it is, in hundredths of the sky's height. */
+@property --mid { syntax: "<number>"; inherits: true; initial-value: 53; }
+@property --girth { syntax: "<number>"; inherits: true; initial-value: 78; }
 
 /* Buttons */
 .button {
@@ -179,7 +182,7 @@ h3 { font-size: 1.1875rem; line-height: 1.4; }
 /* How much the sea moves: always a little, and as much as the waves are loud. */
 .scene, .water { --swell: calc(.1 + var(--waves) * .84 + var(--wind) * .06); }
 .scene > * {
-  --size: min(90cqw, 78cqh); --top: calc(53cqh - var(--size) / 2); --left: calc(50% - var(--side, 0px) / 2 - var(--size) / 2);
+  --size: min(90cqw, var(--girth) * 1cqh); --top: calc(var(--mid) * 1cqh - var(--size) / 2); --left: calc(50% - var(--side, 0px) / 2 - var(--size) / 2);
   --sink: calc((1 - var(--level, 1)) * (100cqh - var(--top)));
 }
 .scene__stars, .scene__dusk, .scene__gloom { position: absolute; inset: 0; }
@@ -340,9 +343,9 @@ h3 { font-size: 1.1875rem; line-height: 1.4; }
 .scene__rings i:nth-child(2) { animation-delay: -8s; }
 .scene__rings i:nth-child(3) { animation-delay: -16s; }
 @keyframes ring { from { transform: scale(1); opacity: .34; } to { transform: scale(1.55); opacity: 0; } }
-/* Lightning comes just before the thunder in ambient.ts rolls. It stays soft, twice in 48 seconds. */
+/* Lightning comes just before the thunder in recordings.ts rolls. It stays soft, twice in 48 seconds. */
 .scene__flash { position: absolute; inset: 0; opacity: calc(.25 + var(--v) * .5); }
-.scene__flash::before { content: ""; position: absolute; inset: 0; background: radial-gradient(90% 80% at 74% 0, #fff6e4, transparent); opacity: 0; animation: flash 48s linear infinite; }
+.scene__flash i { position: absolute; inset: 0; background: radial-gradient(90% 80% at 74% 0, #fff6e4, transparent); opacity: 0; animation: flash 48s linear infinite; }
 @keyframes flash { 0%, 8.6% { opacity: 0; } 9% { opacity: .9; } 11% { opacity: 0; } 56.4% { opacity: 0; } 56.9% { opacity: .7; } 59% { opacity: 0; } }
 .scene__wind { position: absolute; inset: 0; opacity: calc(.25 + var(--v) * .6); }
 .wind-lines { width: 100%; height: 100%; fill: none; stroke: var(--art-2); stroke-width: 2; stroke-linecap: round; }
@@ -394,11 +397,17 @@ h3 { font-size: 1.1875rem; line-height: 1.4; }
 .top-nav a[aria-current] { background: var(--solid); color: var(--on-solid); }
 .field__body { display: flex; flex-direction: column; align-items: center; margin-block: auto; text-align: center; }
 .field__status:not(:empty) { margin-bottom: 8px; font-size: 1.25rem; }
-/* Title, time and length sit inside the sun, so they read as one thing. */
+/* The sun holds the time. The task is on the calm water, right above what can be done with it. */
 .field h1 { max-width: min(15em, 74vw); font-size: clamp(1.625rem, 3.4vw, 2.75rem); }
-.field .clock { margin-top: 12px; font-size: clamp(104px, min(30vw, 24dvh), 270px); }
+.field .field__task { position: relative; max-width: min(40rem, 100%); text-align: center; }
+/* The ripples stay clear of the words. */
+.field__task::before { content: ""; position: absolute; z-index: -1; inset: -10px -48px; background: radial-gradient(closest-side, var(--water) 55%, transparent); opacity: .85; }
+.field__task h1 { max-width: none; font-size: clamp(1.375rem, 2.1vw, 1.75rem); line-height: 1.35; }
+.field__task p { font-size: 1.0625rem; line-height: 1.4; color: color-mix(in srgb, var(--on-sea) 82%, var(--water)); }
+.field__arrived { margin-top: 12px; }
+.field .clock { font-size: clamp(104px, min(30vw, 20.5dvh), 240px); }
 .field__actions {
-  isolation: isolate; overflow: clip; display: flex; flex-direction: column; align-items: center; gap: 20px; min-height: 176px;
+  isolation: isolate; overflow: clip; display: flex; flex-direction: column; align-items: center; gap: 18px; min-height: 176px;
   padding: 10px var(--gutter) max(36px, env(safe-area-inset-bottom)); color: var(--on-sea);
   background: linear-gradient(transparent 10%, rgb(10 16 30 / .2)) var(--water);
 }
@@ -416,7 +425,7 @@ h3 { font-size: 1.1875rem; line-height: 1.4; }
 .dock__item { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 56px; padding: 0 clamp(14px, 2vw, 22px); border: 0; border-radius: 28px; background: color-mix(in srgb, var(--on-sea) 10%, var(--water)); box-shadow: inset 0 0 0 1.5px rgb(255 250 246 / .34); color: var(--on-sea); }
 .dock__item svg { flex: none; }
 .dock__item:hover:enabled { background: color-mix(in srgb, var(--on-sea) 17%, var(--water)); }
-.dock__item[aria-expanded="true"] { background: var(--on-sea); color: var(--water); }
+.dock__item[aria-expanded="true"], .dock__item[aria-expanded="true"]:hover:enabled { background: var(--on-sea); color: var(--water); }
 .dock__item--main, .dock__item--main:hover:enabled { min-height: 68px; padding-inline: clamp(24px, 3vw, 40px); border-radius: 34px; background: linear-gradient(165deg, var(--shine), transparent 70%) var(--disc); box-shadow: 0 14px 28px -12px rgb(10 16 30 / .55); color: var(--ink); font-size: 1.25rem; }
 .dock__item--main:hover:enabled { background: linear-gradient(165deg, var(--shine), transparent 70%) color-mix(in srgb, var(--on-sea) 14%, var(--disc)); }
 .dock__item:disabled { opacity: .7; }
@@ -452,7 +461,7 @@ h3 { font-size: 1.1875rem; line-height: 1.4; }
 @keyframes appear { from { opacity: 0; transform: translateY(6px); } }
 .line-form { position: relative; display: flex; }
 .line-form input { flex: 1; min-width: 0; height: max(56px, 3.5rem); padding: 0 5.75rem 0 20px; border: 2px solid var(--edge); border-radius: 3.5rem; background: var(--surface); color: var(--ink); }
-.line-form .button { position: absolute; inset: 4px 4px 4px auto; min-width: 4.5rem; }
+.line-form .button { border-radius: 3.5rem; position: absolute; inset: 4px 4px 4px auto; min-width: 4.5rem; }
 .line-form input::placeholder { color: var(--muted); opacity: 1; }
 
 .today { display: flex; flex-direction: column; gap: 16px; padding: 24px 20px; background: var(--paper); animation: rise .5s cubic-bezier(.2, .8, .2, 1); }
@@ -469,17 +478,17 @@ h3 { font-size: 1.1875rem; line-height: 1.4; }
 @media (min-width: 861px) {
   .now { --list: clamp(360px, 30vw, 440px); transition: --side 1.4s cubic-bezier(.5, 0, .15, 1); }
   .now:not(.now--running) { --side: calc(var(--list) + var(--gutter)); }
-  .now .field__body, .now .dock, .now .glints { translate: calc(var(--side, 0px) / -2); }
+  .now .field__body, .now .dock, .now .glints, .now .field__task { translate: calc(var(--side, 0px) / -2); }
   .now .field__body { max-width: calc(100% - var(--side, 0px)); align-self: center; }
   .today {
-    --top: calc(max(20px, env(safe-area-inset-top)) + 64px);
+    --top: calc(max(20px, env(safe-area-inset-top)) + 72px);
     position: absolute; top: var(--top); right: var(--gutter); max-height: calc(100% - var(--top) - 28px);
     width: var(--list); overflow-y: auto; border-radius: 28px;
     background: color-mix(in srgb, var(--paper) 90%, transparent); backdrop-filter: blur(18px); box-shadow: 0 24px 60px -24px var(--shade);
   }
 }
-/* Room for the line about what a session brought, so the horizon stays where it is. */
-@media (min-width: 861px) and (min-height: 700px) { .field__actions { min-height: 212px; } .field__actions > .water { --deep: 212px; } }
+/* Room for the task and its subject, so the horizon stays where it is. */
+@media (min-width: 861px) and (min-height: 700px) { .now .field__actions { min-height: 252px; } .field__actions > .water { --deep: 252px; } }
 @media (min-width: 1100px) {
   .now--running .panel { position: absolute; right: var(--gutter); bottom: 28px; width: 360px; }
 }
@@ -494,7 +503,7 @@ h3 { font-size: 1.1875rem; line-height: 1.4; }
 .task--done .task__check i { border-color: var(--ink); background: var(--solid); color: var(--on-solid); }
 .task__pick { flex: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; min-height: 56px; padding: 8px 4px; border: 0; background: none; text-align: left; }
 .task__pick:disabled { opacity: 1; }
-.task__pick small { flex: none; color: var(--muted); }
+.task__pick small { flex: 0 1 auto; color: var(--muted); }
 .task--current .task__pick span { font-weight: 700; }
 .task--done .task__pick span { color: var(--muted); text-decoration: line-through; }
 .leftovers { display: flex; flex-direction: column; gap: 4px; padding: 16px; border-radius: 16px; background: var(--tint); }
@@ -558,7 +567,8 @@ h3 { font-size: 1.1875rem; line-height: 1.4; }
 .week-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: center; }
 .week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: clamp(4px, 1.5vw, 18px); }
 .week__day { display: flex; flex-direction: column; justify-content: flex-end; height: 240px; padding: 8px 0; border: 0; border-radius: 16px; background: none; }
-.week__day--selected, .week__day--selected:hover:enabled { background: var(--tint); font-weight: 700; }
+.week__day--selected { font-weight: 700; }
+.week__day--selected > span:last-child { border-radius: 14px; background: var(--solid); color: var(--on-solid); }
 .week__day { transition: background-color .2s; }
 .week__day:hover:enabled { background: var(--press); }
 .week__day i { flex: 0 1 auto; margin: 4px clamp(3px, .7vw, 10px) 8px; min-height: 4px; border-radius: 10px; background: var(--sun-soft); transition: background-color .2s; animation: grow .7s cubic-bezier(.2, .8, .2, 1) backwards; transform-origin: bottom; }
@@ -599,7 +609,7 @@ h3 { font-size: 1.1875rem; line-height: 1.4; }
 .group legend + * { clear: both; }
 .group > .app-field { max-width: 240px; }
 .form-actions, .form-tools { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
-.form-tools { justify-content: flex-start; }
+.form-tools { flex: 1; justify-content: flex-start; }
 .segments legend { margin-bottom: 6px; font-weight: 500; }
 .segments > div { display: flex; padding: 2px; border: 2px solid var(--edge); border-radius: 26px; overflow: hidden; }
 .segment { flex: 1; display: grid; place-items: center; min-height: 48px; padding: 4px 8px; cursor: pointer; font-weight: 500; }
@@ -664,6 +674,11 @@ h3 { font-size: 1.1875rem; line-height: 1.4; }
 .fold > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; cursor: pointer; list-style: none; }
 .fold > summary::-webkit-details-marker { display: none; }
 .fold[open] > summary svg, .sync-status[open] > summary .sync-status__chevron { rotate: 180deg; }
+.credits { display: flex; flex-direction: column; gap: 16px; padding-block: 4px 20px; }
+.credits li { display: flex; gap: 16px; padding-block: 8px; }
+.credits strong { flex: 0 0 4rem; }
+.credits small { display: block; color: var(--muted); }
+.credits a { display: inline-block; padding-block: 4px; color: inherit; text-underline-offset: 4px; }
 .sync-status > summary { display: flex; align-items: center; gap: 12px; min-height: 64px; cursor: pointer; list-style: none; }
 .sync-status__copy > span { font-weight: 700; }
 .sync-status > summary::-webkit-details-marker { display: none; }
@@ -695,11 +710,14 @@ h3 { font-size: 1.1875rem; line-height: 1.4; }
 .login-offline { display: flex; align-items: center; gap: 8px; }
 
 @media (max-width: 860px) {
-  .now { flex-direction: column; }
+  .now { flex-direction: column; transition: --mid .9s cubic-bezier(.5, 0, .15, 1), --girth .9s cubic-bezier(.5, 0, .15, 1); }
+  /* The sky is low here, so the sun goes round the time and the lengths. */
+  .now:not(.now--running) { --mid: 59; --girth: 88; }
   .now .field { flex: none; min-height: 100dvh; transition: min-height .9s cubic-bezier(.5, 0, .15, 1), background-color 2s; }
-  .now:not(.now--running) .field { min-height: min(64dvh, 560px); }
+  .now:not(.now--running) .field { min-height: min(78dvh, 680px); }
   .today--leaving { display: none; }
   /* The sea moves up, so the sound sheet covers only the buttons. */
+  .now--sound .field__task { display: none; }
   .now--sound .field { min-height: max(440px, calc(100dvh - 128px - var(--on, 0) * 48px)); }
   .field__actions { min-height: 160px; }
   .today { flex: 1; }
@@ -725,7 +743,7 @@ h3 { font-size: 1.1875rem; line-height: 1.4; }
 /* A phone on its side: keep the time and the controls on one screen. */
 @media (max-height: 520px) and (orientation: landscape) {
   .field__sky { gap: 0; padding-block: 8px; }
-  .field h1 { font-size: 1.5rem; }
+  .field h1, .field__task h1 { font-size: 1.25rem; }
   .field .clock { margin-top: 0; font-size: clamp(88px, 32dvh, 144px); }
   .field__actions { gap: 8px; min-height: 0; padding-bottom: 12px; }
   .dock__item { min-height: 48px; }
