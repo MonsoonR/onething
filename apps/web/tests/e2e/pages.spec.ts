@@ -47,6 +47,13 @@ test('every page works at every size', async ({ browser, page }, testInfo) => {
   await addTask(page, `改初稿 ${suffix} #写作`);
   await page.getByRole('button', { name: `编辑：改初稿 ${suffix}` }).click();
   await expect(page.getByLabel('科目')).toHaveValue('写作');
+  await page.getByLabel('科目').click();
+  await expect(page.getByRole('option', { name: '英语' })).toBeVisible();
+  await capture(page, testInfo, '04-subjects');
+  // Escape closes the list and leaves the form open.
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('option')).toHaveCount(0);
+  await expect(page.getByLabel('任务名称')).toBeVisible();
   await page.getByRole('button', { name: '上移' }).click();
   await page.getByRole('button', { name: '取消' }).click();
   await expect.poll(async () => {
@@ -65,20 +72,30 @@ test('every page works at every size', async ({ browser, page }, testInfo) => {
   await expect(page.getByRole('timer')).toHaveText(/^(50:00|49:)/);
   await expect(page.getByRole('button', { name: '暂停计时器' })).toBeVisible();
   expect(await loops()).toBe(0);
-  await page.getByRole('button', { name: '声音：静音' }).click();
+  await page.getByRole('button', { name: '氛围：静音' }).click();
   await page.getByRole('button', { name: '雨声', exact: true }).click();
-  await expect.poll(loops).toBe(1);
+  await expect.poll(loops).toBeGreaterThan(0);
+  const rain = await loops();
   await page.getByRole('button', { name: '海浪', exact: true }).click();
-  await expect.poll(loops).toBe(2);
+  await expect.poll(loops).toBeGreaterThan(rain);
+  const both = await loops();
   // The sea rides on the recording.
   await expect.poll(() => page.locator('.scene__swell').first().evaluate((sea) =>
     sea.getAnimations().some((animation) => animation.effect?.getTiming().iterations === Infinity))).toBe(true);
-  await page.getByLabel('海浪音量').fill('0.3');
+  await page.getByLabel('海浪大小').fill('0.3');
+  await expect(page.locator('.volumes')).toContainText('轻浪');
   // The waves are as high as the sound is loud.
   const waves = () => page.locator('.scene').evaluate((scene) => scene.style.getPropertyValue('--waves'));
   expect(await waves()).toBe('0.3');
-  await expect(page.getByLabel('雨声音量')).toHaveValue('0.5');
-  expect(await loops()).toBe(2);
+  await expect(page.getByLabel('雨声大小')).toHaveValue('0.5');
+  // Louder or softer changes the sound that is on, it does not start another.
+  expect(await loops()).toBe(both);
+  await page.getByRole('button', { name: '海面', exact: true }).click();
+  await expect(page.locator('.find--seal')).toBeVisible();
+  await page.getByRole('button', { name: '海豹', exact: true }).click();
+  await expect(page.locator('.find--seal')).toHaveCount(0);
+  await capture(page, testInfo, '05-scenery');
+  await page.getByRole('button', { name: '声音', exact: true }).click();
   await capture(page, testInfo, '05-focus');
   const sky = () => page.locator('.field').evaluate((field) => getComputedStyle(field).backgroundColor);
   const day = await sky();
@@ -111,6 +128,8 @@ test('every page works at every size', async ({ browser, page }, testInfo) => {
   await page.getByRole('link', { name: '回顾' }).click();
   await expect(page.locator('.timeline li').filter({ hasText: long })).toHaveCount(1);
   await capture(page, testInfo, '07-review');
+  await page.getByRole('button', { name: '布置海面' }).click();
+  await expect(page.locator('#scenery')).toBeInViewport();
 
   await page.getByRole('link', { name: '设置' }).click();
   await expect(page.getByRole('heading', { name: '账号与设备' })).toBeVisible();
@@ -127,6 +146,10 @@ test('every page works at every size', async ({ browser, page }, testInfo) => {
   await expect(page.getByRole('radio', { name: '思源宋体' })).toBeChecked();
   await expect.poll(loaded).toBe(true);
   await page.getByText('霞鹜文楷', { exact: true }).click();
+  // What was put away stays away, and comes back from here.
+  await expect(page.getByRole('button', { name: '海豹', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  await page.getByRole('button', { name: '海豹', exact: true }).click();
+  await expect(page.getByRole('button', { name: '海豹', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await capture(page, testInfo, '08-settings');
 
   await page.getByRole('button', { name: '邀请管理' }).click();

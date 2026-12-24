@@ -7,6 +7,8 @@ import { PRESETS, formatDuration, subjectLabel } from '../../model.js';
 import type { OfflineOperationQueue } from '../../sync/queue';
 import { FINDS, finishedSessions, foundBy } from './finds';
 import { Scene, Water } from './Scene';
+import type { SceneryId } from './scenery';
+import { SceneryPicker } from './SceneryPicker';
 import { useReorder } from './use-reorder';
 import { AmbientPicker, describeMix } from '../timer/AmbientPicker';
 import { DockButton, SPACE } from '../timer/DockButton';
@@ -27,7 +29,7 @@ function clockOf(seconds: number): string {
 }
 
 export function NowPage({
-  nav, notice, ambient, onAmbient, todayTasks, current, sessions, timerState, queue, offline, focusSeconds, planned,
+  nav, notice, ambient, onAmbient, hidden, onHidden, todayTasks, current, sessions, timerState, queue, offline, focusSeconds, planned,
   leftovers, onSelect, onPreset, onStart, onBreakAgain, onBreakDone, onBreakSkip, onExit, onToggle,
   onQuickAdd, onPark, onMove, onEdit, onOpenLibrary, onCarry, onDismissLeftovers, onMessage,
 }: {
@@ -35,6 +37,8 @@ export function NowPage({
   notice: ReactNode;
   ambient: AmbientMix;
   onAmbient: (mix: AmbientMix) => void;
+  hidden: ReadonlySet<SceneryId>;
+  onHidden: (hidden: ReadonlySet<SceneryId>) => void;
   todayTasks: readonly DailyTask[];
   current: DailyTask | null;
   sessions: readonly FocusSession[];
@@ -64,7 +68,8 @@ export function NowPage({
   onDismissLeftovers: () => void;
   onMessage: (message: string) => void;
 }) {
-  const [panel, setPanel] = useState<'sound' | 'note' | null>(null);
+  const [panel, setPanel] = useState<'sound' | 'scenery' | 'note' | null>(null);
+  const mood = panel === 'sound' || panel === 'scenery';
   const { viewModel, remainingMs, clockText } = timerState;
   const timer = viewModel.timer;
   const resting = timer !== null && timer.phase !== 'focus';
@@ -115,13 +120,14 @@ export function NowPage({
   const [startRef, startAway] = useAway<HTMLDivElement>(startable !== null);
   const start = (task: DailyTask) => { prepareSound(); setPanel(null); onStart(task); };
 
-  return <div ref={root} className={['now', timer ? 'now--running' : '', shownPanel ? `now--${shownPanel}` : ''].join(' ')} style={{ '--on': Object.keys(ambient).length } as CSSProperties}>
+  return <div ref={root} className={['now', timer ? 'now--running' : '', shownPanel ? `now--${shownPanel} ${mood ? 'now--mood' : ''}` : ''].join(' ')} style={{ '--on': Object.keys(ambient).length } as CSSProperties}>
     <main className={resting ? 'field field--rest' : 'field'} style={{ '--level': level } as CSSProperties}>
       <div className="field__sky" onClick={() => setPanel(null)}>
       <Scene
         sounds={weather}
         still={paused}
         finds={foundBy(count)}
+        hidden={hidden}
         arrived={arrived}
         asleep={Boolean(timer) && !resting && !paused}
         level={level}
@@ -177,14 +183,20 @@ export function NowPage({
                   after={<DockButton
                     icon={sound.icon}
                     label={sound.label}
-                    aria-label={`声音：${sound.detail}`}
-                    aria-expanded={panel === 'sound'}
-                    onClick={() => setPanel(panel === 'sound' ? null : 'sound')}
+                    aria-label={`氛围：${sound.detail}`}
+                    aria-expanded={mood}
+                    onClick={() => setPanel(mood ? null : 'sound')}
                   />}
                 />
-                {panel ? <div className={`panel panel--${panel}`}>
-                  <header><h2>{panel === 'sound' ? '声音' : '记一笔'}</h2><button className="icon-button" type="button" aria-label="收起" onClick={() => setPanel(null)}><X size={18} /></button></header>
-                  {panel === 'sound' ? <AmbientPicker mix={ambient} onChange={onAmbient} /> : <LineForm autoFocus label="记下别的事" placeholder="先记下来，结束后再做" action="记下" onSubmit={async (text) => {
+                {panel ? <div className={`panel panel--${mood ? 'mood' : panel}`}>
+                  <header>{mood ? <div className="tabs" role="group" aria-label="氛围">{([['sound', '声音'], ['scenery', '海面']] as const).map(([key, name]) => <button
+                    key={key}
+                    type="button"
+                    aria-pressed={panel === key}
+                    onClick={() => setPanel(key)}
+                  >{name}</button>)}</div> : <h2>记一笔</h2>}<button className="icon-button" type="button" aria-label="收起" onClick={() => setPanel(null)}><X size={18} /></button></header>
+                  {panel === 'sound' ? <AmbientPicker mix={ambient} onChange={onAmbient} />
+                    : panel === 'scenery' ? <SceneryPicker hidden={hidden} count={count} onChange={onHidden} /> : <LineForm autoFocus label="记下别的事" placeholder="先记下来，结束后再做" action="记下" onSubmit={async (text) => {
                     const saved = await onPark(text);
                     if (saved) setPanel(null);
                     return saved;

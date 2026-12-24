@@ -34,10 +34,11 @@ function editable(settings: Settings | null): Editable {
   };
 }
 
-export function SettingsPage({ settings, conflicts, sync, isAdmin, onInvites, onSave, onError }: {
+export function SettingsPage({ settings, conflicts, sync, scenery, isAdmin, onInvites, onSave, onError }: {
   settings: Settings | null;
   conflicts: Conflict[];
   sync: ReactNode;
+  scenery: ReactNode;
   isAdmin: boolean;
   onInvites: () => void;
   onSave: (id: string, patch: Editable) => Promise<void>;
@@ -91,6 +92,7 @@ export function SettingsPage({ settings, conflicts, sync, isAdmin, onInvites, on
       </div> : null}
     </form>
     <FontPicker onError={onError} />
+    <Block title="海面" note="只影响这台设备"><div className="card" id="scenery">{scenery}</div></Block>
     <ConflictCenter conflicts={conflicts} />
     <Block title="数据">
       <div className="card card--rows">

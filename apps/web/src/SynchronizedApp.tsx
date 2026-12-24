@@ -4,9 +4,12 @@ import { Brand } from './components/Brand';
 import { Modal } from './components.jsx';
 import { InvitationManagement } from './features/admin/InvitationManagement';
 import { AuthExperience } from './features/auth/AuthExperience';
+import { finishedSessions } from './features/now/finds';
 import { NowPage } from './features/now/NowPage';
+import { useScenery } from './features/now/scenery';
 import { plannedSeconds } from './features/now/plan';
 import { findLeftovers, remainingTarget } from './features/now/leftovers';
+import { SceneryPicker } from './features/now/SceneryPicker';
 import { useReplicaData } from './features/replicas/use-replica-data';
 import { ReviewPage } from './features/review/ReviewPage';
 import { SettingsPage } from './features/settings/SettingsPage';
@@ -52,6 +55,7 @@ function AppContent() {
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [afterTimer, setAfterTimer] = useState<AfterTimer | null>(null);
+  const [hidden, setHidden] = useScenery();
   const [dismissed, setDismissed] = useState(readDismissed);
   const [toastState, setToastState] = useState<{ message: string; error: boolean; undo?: () => void } | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
@@ -80,6 +84,13 @@ function AppContent() {
       return false;
     }
   }, [toast]);
+  /** Settings opens at the scenery when the review page sent the person there. */
+  const [toScenery, setToScenery] = useState(false);
+  useEffect(() => {
+    if (!toScenery || route !== 'settings') return;
+    document.getElementById('scenery')?.scrollIntoView({ block: 'center' });
+    setToScenery(false);
+  }, [route, toScenery]);
   const go = useCallback((next: Route) => {
     window.location.hash = `#/${next}`;
     setRoute(next);
@@ -282,6 +293,8 @@ function AppContent() {
     notice={notice}
     ambient={ambient}
     onAmbient={setAmbient}
+    hidden={hidden}
+    onHidden={setHidden}
     todayTasks={todayTasks}
     current={current}
     sessions={sessions}
@@ -327,10 +340,11 @@ function AppContent() {
     onMessage={toast}
   />;
   else page = <div className="sheet">{nav}<div className="sheet__notice">{notice}</div>{
-    route === 'review' ? <ReviewPage sessions={sessions} />
+    route === 'review' ? <ReviewPage sessions={sessions} onArrange={() => { go('settings'); setToScenery(true); }} />
       : route === 'invites' && isAdmin ? <InvitationManagement />
         : <SettingsPage
           settings={settings}
+          scenery={<SceneryPicker hidden={hidden} count={finishedSessions(sessions)} onChange={setHidden} />}
           conflicts={data.conflicts}
           sync={<SyncStatusPanel pendingCount={data.pendingCount} rejectedCount={data.rejectedCount} conflictCount={data.openConflictCount} syncIssues={data.syncIssues} />}
           isAdmin={isAdmin}

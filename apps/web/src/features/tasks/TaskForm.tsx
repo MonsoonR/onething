@@ -1,6 +1,7 @@
 import type { DailyTask, Task } from '@kaoyan/contracts';
-import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Minus, Plus, Trash2 } from 'lucide-react';
 import { useId, useState, type FormEvent } from 'react';
+import { SubjectField } from './SubjectField';
 import { PRESETS, SUBJECTS, subjectLabel, validateTaskInput } from '../../model.js';
 
 type Preset = DailyTask['timerPreset'];
@@ -23,7 +24,8 @@ export function TaskForm({ initial, defaultPreset, subjects, onSave, onCancel, o
   const [preset, setPreset] = useState<Preset>(daily?.timerPreset ?? task?.defaultTimerPreset ?? defaultPreset);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const listId = useId();
+  const step = (by: number) => setTarget(String(Math.max(1, Math.min(12, (Number(target) || 0) + by))));
+  const targetId = useId();
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (busy) return;
@@ -38,9 +40,15 @@ export function TaskForm({ initial, defaultPreset, subjects, onSave, onCancel, o
   return <form className="stack" onSubmit={submit}>
     <label className="app-field"><span>任务名称</span><input autoFocus maxLength={60} value={title} onChange={(event) => setTitle(event.target.value)} /></label>
     <div className="form-grid">
-      <label className="app-field"><span>科目</span><input list={listId} maxLength={50} placeholder="可以自己写" value={subject} onChange={(event) => setSubject(event.target.value)} /></label>
-      <datalist id={listId}>{options.map((option) => <option key={option} value={option} />)}</datalist>
-      <label className="app-field"><span>预计番茄数</span><input type="number" min="1" max="12" value={target} onChange={(event) => setTarget(event.target.value)} /></label>
+      <SubjectField value={subject} options={options} onChange={setSubject} />
+      <div className="app-field">
+        <label htmlFor={targetId}><span>预计番茄数</span></label>
+        <div className="stepper">
+          <button className="icon-button" type="button" aria-label="少一个" disabled={Number(target) <= 1} onClick={() => step(-1)}><Minus size={18} /></button>
+          <input id={targetId} type="number" min="1" max="12" value={target} onChange={(event) => setTarget(event.target.value)} />
+          <button className="icon-button" type="button" aria-label="多一个" disabled={Number(target) >= 12} onClick={() => step(1)}><Plus size={18} /></button>
+        </div>
+      </div>
     </div>
     <PresetPicker label="计时模式" value={preset} onChange={setPreset} />
     {error ? <p className="form-error" role="alert">{error}</p> : null}

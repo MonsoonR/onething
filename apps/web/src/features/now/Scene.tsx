@@ -2,11 +2,10 @@ import { useEffect, useRef, type CSSProperties, type ReactNode, type RefObject }
 import { useLinger } from '../../components/use-linger';
 import { AMBIENT_SOUNDS, useMotions, type AmbientKind, type AmbientMix } from '../timer/ambient';
 import type { Find } from './finds';
+import type { SceneryId } from './scenery';
 import { Campfire, CloudShape, FindArt, Hills, Seal, WindLines } from './SeaArt';
 import { useSun, type Sky } from './use-sun';
 
-/** A narrow sea shows only the latest finds. */
-const RECENT = 3;
 const FADE_MS = 1_200;
 const FLOATING = new Set(['boat', 'buoy', 'whale']);
 /** Where each firefly hovers: left, top, seconds of one round. */
@@ -28,7 +27,7 @@ function Weather({ volume, name, ride, children }: { volume: number | undefined;
 }
 
 /** Louder is faster. Changing the speed this way does not make the picture jump. */
-function useRates(mix: AmbientMix) {
+function useRates(mix: AmbientMix, hidden?: ReadonlySet<SceneryId>) {
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     root.current?.querySelectorAll<HTMLElement>('[data-rate]').forEach((element) => {
@@ -36,7 +35,8 @@ function useRates(mix: AmbientMix) {
       const reach = Number(element.dataset.reach ?? 1);
       element.getAnimations?.().forEach((animation) => { animation.playbackRate = 0.65 + volume * reach; });
     });
-  }, [mix]);
+    // Clouds that come back move as fast as the wind is.
+  }, [hidden, mix]);
   return root;
 }
 
@@ -85,15 +85,18 @@ function useRides(root: RefObject<HTMLDivElement | null>, shown: string) {
 }
 
 const QUIET: AmbientMix = {};
+const NOTHING: ReadonlySet<SceneryId> = new Set();
 
 /**
  * The sun, or the moon during a break, over the sea. `level` is the share of the time that is left.
  * Every ambient sound shows as weather that is as strong as the sound is loud. It stops while the timer does.
  */
-export function Scene({ sounds = QUIET, still = false, finds = [], arrived, asleep = false, level = 1, sky = 'idle', seconds = 0 }: {
+export function Scene({ sounds = QUIET, still = false, finds = [], hidden = NOTHING, arrived, asleep = false, level = 1, sky = 'idle', seconds = 0 }: {
   sounds?: AmbientMix;
   still?: boolean;
   finds?: readonly Find[];
+  /** What the person has put away. */
+  hidden?: ReadonlySet<SceneryId>;
   /** What the session that just ended brought; it sails in. */
   arrived?: Find | undefined;
   asleep?: boolean;
@@ -102,27 +105,28 @@ export function Scene({ sounds = QUIET, still = false, finds = [], arrived, asle
   /** Planned length of the running timer. */
   seconds?: number;
 }) {
-  const root = useRates(sounds);
+  const onSea = finds.filter((find) => !hidden.has(find.id));
+  const root = useRates(sounds, hidden);
   useSun(root, level, sky, seconds);
   // Parts that appear while a sound plays join in.
-  useRides(root, [still, sounds.fire !== undefined, sounds.wind !== undefined, sounds.thunder !== undefined, finds.length].join());
+  useRides(root, [still, sounds.fire !== undefined, sounds.wind !== undefined, sounds.thunder !== undefined, onSea.length, hidden.size].join());
   return <div ref={root} className={still ? 'scene scene--still' : 'scene'} style={volumesOf(sounds)} aria-hidden="true">
     <div className="scene__stars" />
     <div className="scene__dusk" />
     <div className="scene__gloom" />
-    <div className="scene__clouds">{[1, 2, 3, 4].map((cloud) => <i key={cloud} data-rate="wind" data-reach="5"><CloudShape /></i>)}</div>
+    {hidden.has('clouds') ? null : <div className="scene__clouds">{[1, 2, 3, 4].map((cloud) => <i key={cloud} data-rate="wind" data-reach="5"><CloudShape /></i>)}</div>}
     <Weather volume={still ? undefined : sounds.thunder} name="flash"><i /></Weather>
     <Weather volume={sounds.brown} name="rings"><i /><i /><i /></Weather>
     <div className="scene__disc"><i /><i /><i /></div>
-    <Hills />
+    {hidden.has('hills') ? null : <Hills />}
     <div className="scene__swell scene__swell--far" data-ride="swell"><i data-rate="waves" /></div>
-    {finds.map((find, index) => <div
+    {onSea.map((find) => <div
       key={find.id}
-      className={`find find--${find.id}${index < finds.length - RECENT ? ' find--old' : ''}${find === arrived ? ' find--new' : ''}`}
+      className={`find find--${find.id}${find === arrived ? ' find--new' : ''}`}
       data-ride={FLOATING.has(find.id) ? 'float' : undefined}
     ><FindArt id={find.id} /></div>)}
     <Weather volume={sounds.fire} name="fire" ride="float"><Campfire /></Weather>
-    <div className={sky === 'rest' ? 'find find--seal find--hop' : 'find find--seal'} data-ride="float"><Seal asleep={asleep} /></div>
+    {hidden.has('seal') ? null : <div className={sky === 'rest' ? 'find find--seal find--hop' : 'find find--seal'} data-ride="float"><Seal asleep={asleep} /></div>}
     <Weather volume={sounds.wind} name="wind"><WindLines /></Weather>
     <Weather volume={sounds.white} name="mist"><i /><i /><i /></Weather>
     <Weather volume={sounds.crickets} name="fireflies">{FIREFLIES.map(([x, y, round], index) => <i

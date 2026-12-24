@@ -2,6 +2,7 @@ import type { Invitation } from '@kaoyan/contracts';
 import { Clipboard, Plus, XCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Modal } from '../../components.jsx';
+import { useConfirm } from '../../components/Confirm';
 import { Block } from '../../components/Block';
 import { AppSelect } from '../../components/AppSelect';
 import { useRuntime } from '../../runtime/runtime-context';
@@ -59,7 +60,7 @@ export function InvitationManagement() {
   };
 
   const revoke = async (invitation: Invitation) => {
-    if (busy || !window.confirm('撤销这个邀请？撤销后将无法注册。')) return;
+    if (busy) return;
     setBusy(true);
     setError('');
     try {
@@ -68,6 +69,8 @@ export function InvitationManagement() {
     } catch { setError('撤销失败，邀请可能已经使用或过期。'); }
     finally { setBusy(false); }
   };
+
+  const { ask, dialog } = useConfirm();
 
   const copy = async () => {
     if (!createdUrl) return;
@@ -92,10 +95,11 @@ export function InvitationManagement() {
       <div className="card">
         {loading ? <p role="status">正在读取邀请记录…</p> : invitations.length ? <div className="invite-list">{invitations.map((invitation) => <article className="invite-row" key={invitation.id}>
           <div><span className={`status invite-status invite-status--${invitation.status}`}>{STATUS_LABELS[invitation.status]}</span><strong>创建于 {formatDate(invitation.createdAt)}</strong><small>有效期至 {formatDate(invitation.expiresAt)}</small>{invitation.usedBy ? <small>使用者：{invitation.usedBy.username}</small> : null}</div>
-          {invitation.status === 'active' ? <button className="button button--danger-ghost button--small" type="button" disabled={busy} onClick={() => void revoke(invitation)}><XCircle size={15} />撤销</button> : null}
+          {invitation.status === 'active' ? <button className="button button--danger-ghost button--small" type="button" disabled={busy} onClick={() => ask({ title: '撤销这个邀请？', detail: '撤销后，这个链接不能再注册。', action: '撤销邀请', run: () => void revoke(invitation) })}><XCircle size={15} />撤销</button> : null}
         </article>)}</div> : <p className="empty-copy">还没有创建过邀请。</p>}
       </div>
     </Block>
+    {dialog}
     <Modal open={createdUrl !== null} title="邀请链接已创建" onClose={() => setCreatedUrl(null)} size="medium">
       <p className="dialog-copy">完整链接只会显示这一次，请立即复制并通过可信方式发送。</p>
       <div className="invite-link"><input readOnly aria-label="邀请链接" value={createdUrl ?? ''} /><button className="button button--primary" type="button" onClick={() => void copy()}><Clipboard size={16} />{copied ? '已复制' : '复制链接'}</button></div>

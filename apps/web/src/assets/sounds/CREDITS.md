@@ -11,4 +11,4 @@
 | fire.mp3 | [Fireplace](https://soundbible.com/1543-Fireplace.html) | ezwa | 公有领域 |
 | crickets.mp3 | [Crickets Chirping At Night](https://soundbible.com/2083-Crickets-Chirping-At-Night.html) | Lisa Redfern | 公有领域 |
 
-改动：截取片段、滤掉低频杂音、调整响度并转为 MP3；播放时首尾混合成循环，雷声放慢后间隔播放。白噪音和低鸣由程序合成。
+改动：截取片段、滤掉低频杂音、调整响度并转为 MP3；播放时首尾混合成循环，雷声放慢后间隔播放；按大小从录音里挑出单个雨滴和噼啪声疏密不同地播放，并叠加变速和滤波后的同一段录音。白噪音和低鸣由程序合成。

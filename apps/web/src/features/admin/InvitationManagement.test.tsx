@@ -51,7 +51,6 @@ describe('invitation management', () => {
       configurable: true,
       value: { writeText: copy },
     });
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     const view = render(<RuntimeProvider runtime={runtime}><InvitationManagement /></RuntimeProvider>);
     expect(await screen.findByText('可使用')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: '创建邀请链接' }));
@@ -60,6 +59,8 @@ describe('invitation management', () => {
     await user.click(screen.getByRole('button', { name: '复制链接' }));
     await waitFor(() => expect(copy).toHaveBeenCalledWith(inviteUrl));
     await user.click(screen.getByRole('button', { name: '撤销' }));
+    expect(api.revokeInvitation).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: '撤销邀请' }));
     await waitFor(() => expect(api.revokeInvitation).toHaveBeenCalledWith(invitation.id));
     view.unmount();
     await runtime.closed();

@@ -34,14 +34,14 @@ export function readAmbient(raw: string | null): AmbientMix {
 }
 
 /** Every sound goes through one gentle limiter: a full mix does not distort, and a wave does not push the rain aside. */
-const outputs = new WeakMap<AudioContext, AudioNode>();
-function outputOf(context: AudioContext): AudioNode {
+const outputs = new WeakMap<BaseAudioContext, AudioNode>();
+export function outputOf(context: BaseAudioContext): AudioNode {
   let output = outputs.get(context);
   if (!output) {
     output = new DynamicsCompressorNode(context, { threshold: -14, knee: 14, ratio: 3, attack: 0.02, release: 0.4 });
     // Sudden sparks and claps stop here instead of clipping.
     const ceiling = new DynamicsCompressorNode(context, { threshold: -4, knee: 0, ratio: 20, attack: 0.002, release: 0.15 });
-    output.connect(ceiling).connect(context.destination);
+    output.connect(ceiling).connect(new GainNode(context, { gain: 0.85 })).connect(context.destination);
     outputs.set(context, output);
   }
   return output;
@@ -94,61 +94,145 @@ export function useMotions(): ReadonlyMap<AmbientKind, Motion> {
   return useSyncExternalStore(watchMotions, currentMotions);
 }
 
+/** From 0 to 1 while the volume goes from one value to another. */
+export function between(from: number, to: number) {
+  return (volume: number) => {
+    const part = Math.max(0, Math.min(1, (volume - from) / (to - from)));
+    return part * part * (3 - 2 * part);
+  };
+}
+/** A frequency that rises evenly, as an ear hears it, from the lowest volume to the highest. */
+const rising = (low: number, high: number) => (volume: number) => low * (high / low) ** volume;
+const always = () => 1;
+
+/** One part of a sound: what it plays, how strong it is at each volume, and how bright. */
+interface Layer {
+  plays?: 'recording' | 'grains' | 'rumble';
+  level: number;
+  grows?: (volume: number) => number;
+  speed?: number;
+  lowpass?: (volume: number) => number;
+  highpass?: number;
+}
+
 /**
- * How each recording is played: its level, and the speeds of its layers. A short recording gets two
- * layers at different speeds, so that it does not repeat in the same way.
+ * The volume is how strong the weather is, not only how loud: a louder sound is another sound. A small fire is
+ * a few pops over embers, a big one roars; drizzle is single drops, a downpour is a wall of water.
  */
-const RECORDED: Record<Recorded, { level: number; speeds?: readonly number[] }> = {
-  rain: { level: 1.9 },
-  waves: { level: 1.6 },
-  wind: { level: 0.9, speeds: [1, 0.79] },
-  thunder: { level: 1.2 },
-  fire: { level: 1.7 },
-  crickets: { level: 1.6 },
+const LAYERS: Record<Recorded, readonly Layer[]> = {
+  fire: [
+    { plays: 'grains', level: 2.6 },
+    { level: 1.9, grows: between(0.05, 0.5), lowpass: rising(2_200, 15_000) },
+    { level: 1.3, grows: between(0.5, 1), speed: 0.83 },
+    { plays: 'grains', level: 3.4, grows: between(0.4, 0.95), speed: 0.68 },
+    { plays: 'rumble', level: 0.55, grows: between(0.35, 1), lowpass: () => 260 },
+  ],
+  rain: [
+    { plays: 'grains', level: 3.2, grows: (volume) => 1 - 0.5 * between(0.45, 0.9)(volume) },
+    { level: 0.75, highpass: 1_100, lowpass: rising(3_800, 14_000) },
+    { level: 1.7, grows: between(0.2, 0.75) },
+    { level: 1.5, grows: between(0.55, 1), speed: 0.78 },
+    { plays: 'rumble', level: 0.45, grows: between(0.6, 1), lowpass: () => 420 },
+  ],
+  waves: [
+    { level: 1.7, lowpass: rising(750, 16_000) },
+    { level: 1.5, grows: between(0.45, 1), speed: 0.74, lowpass: () => 5_000 },
+  ],
+  wind: [
+    { level: 1, lowpass: rising(420, 9_000) },
+    { level: 0.9, grows: between(0, 0.5), speed: 0.79 },
+    { level: 0.8, grows: between(0.55, 1), speed: 1.27, highpass: 420 },
+  ],
+  thunder: [
+    // Far thunder is only a rumble; the closer it is, the more of the clap is left.
+    { level: 1.6, lowpass: rising(170, 7_000) },
+    { plays: 'rumble', level: 0.1, lowpass: () => 400 },
+  ],
+  crickets: [
+    { level: 1.5 },
+    { level: 1.2, grows: between(0.35, 0.8), speed: 0.94 },
+    { level: 1.1, grows: between(0.6, 1), speed: 1.05 },
+  ],
 };
 
+/** What a volume sounds like, in a word. */
+const WORDS: Record<AmbientKind, readonly [string, string, string, string]> = {
+  rain: ['细雨', '小雨', '大雨', '暴雨'],
+  waves: ['微波', '轻浪', '海浪', '大浪'],
+  wind: ['微风', '清风', '大风', '狂风'],
+  thunder: ['天边', '远处', '渐近', '近处'],
+  fire: ['余烬', '小火', '旺火', '大火'],
+  crickets: ['几只', '一片', '成片', '满夜'],
+  white: ['很轻', '轻', '适中', '响'],
+  brown: ['很轻', '轻', '适中', '响'],
+};
+export function wordFor(kind: AmbientKind, volume: number): string {
+  return WORDS[kind][Math.min(3, Math.floor(volume * 4))]!;
+}
+
 /** Starts a sound and returns the function that fades it out. */
-function play(context: AudioContext, kind: AmbientKind, volume: number, onFail: () => void) {
+export function play(context: BaseAudioContext, output: AudioNode, kind: AmbientKind, volume: number, onFail: () => void) {
   const master = context.createGain();
   master.gain.value = 0;
-  master.connect(outputOf(context));
+  master.connect(output);
   const nodes: AudioScheduledSourceNode[] = [];
+  /** Sets every layer for a volume, within a number of seconds. */
+  const shapes: ((volume: number, seconds: number) => void)[] = [];
   let wanted = volume;
   let stopped = false;
-  const fadeIn = () => master.gain.setTargetAtTime(wanted, context.currentTime, FADE_IN_SECONDS / 3);
-  const loop = (buffer: AudioBuffer, level: number, { speed = 1, offset = 0, lowpass }: { speed?: number; offset?: number; lowpass?: number } = {}) => {
+  // Layers come in as the volume rises, so the whole needs to rise less.
+  const loudness = (value: number) => value ** 0.5;
+  const fadeIn = () => {
+    shapes.forEach((shape) => shape(wanted, 0));
+    master.gain.setTargetAtTime(loudness(wanted), context.currentTime, FADE_IN_SECONDS / 3);
+  };
+  const loop = (buffer: AudioBuffer, layer: Layer, offset = 0) => {
+    const { level, grows = always, speed = 1, lowpass, highpass } = layer;
     const source = context.createBufferSource();
     source.buffer = buffer;
     source.loop = true;
     source.playbackRate.value = speed;
     const gain = context.createGain();
-    gain.gain.value = level;
-    if (lowpass) source.connect(new BiquadFilterNode(context, { type: 'lowpass', frequency: lowpass })).connect(gain);
-    else source.connect(gain);
-    gain.connect(master);
+    let last: AudioNode = source;
+    if (highpass) last = last.connect(new BiquadFilterNode(context, { type: 'highpass', frequency: highpass }));
+    const low = lowpass ? new BiquadFilterNode(context, { type: 'lowpass', frequency: lowpass(wanted) }) : null;
+    if (low) last = last.connect(low);
+    last.connect(gain).connect(master);
+    shapes.push((value, seconds) => {
+      const at = context.currentTime;
+      if (seconds) {
+        gain.gain.setTargetAtTime(level * grows(value), at, seconds / 3);
+        low?.frequency.setTargetAtTime(lowpass!(value), at, seconds / 3);
+      } else {
+        gain.gain.value = level * grows(value);
+        if (low) low.frequency.value = lowpass!(value);
+      }
+    });
     source.start(0, offset);
     nodes.push(source);
   };
-  const noise = (color: 'white' | 'brown', level: number, lowpass?: number) => {
+  const noise = (color: 'white' | 'brown', layer: Layer) => {
     // Each ear hears its own noise, which sounds wide instead of inside the head.
     const channels = [noiseLoop(context.sampleRate, color), noiseLoop(context.sampleRate, color)];
     const buffer = context.createBuffer(2, channels[0]!.length, context.sampleRate);
     channels.forEach((samples, channel) => buffer.copyToChannel(samples, channel));
-    loop(buffer, level, lowpass ? { lowpass } : {});
+    loop(buffer, layer);
   };
   if (kind === 'white' || kind === 'brown') {
-    if (kind === 'white') noise('white', 1.1, 5_000);
-    else noise('brown', 0.8, 900);
+    if (kind === 'white') noise('white', { level: 0.7, lowpass: rising(2_600, 9_000) });
+    else noise('brown', { level: 0.55, lowpass: rising(420, 1_200) });
     fadeIn();
-  } else void loadRecording(kind).then(({ buffer, strength }) => {
+  } else void loadRecording(kind).then(({ buffer, grains, strength }) => {
     if (stopped) return;
-    const { level, speeds = [1] } = RECORDED[kind];
     // Thunder starts from the top, a few seconds before its first clap; the rest starts anywhere.
     const offset = kind === 'thunder' ? 0 : Math.random() * buffer.duration;
     const started = context.currentTime;
-    speeds.forEach((speed, layer) => loop(buffer, level, { speed, offset: (offset + layer * buffer.duration / 2) % buffer.duration }));
-    // Between two claps there is still air.
-    if (kind === 'thunder') noise('brown', 0.1, 400);
+    LAYERS[kind].forEach((layer, nth) => {
+      if (layer.plays === 'rumble') noise('brown', layer);
+      else if (layer.plays === 'grains') { if (grains) loop(grains, layer, nth * grains.duration / 3); }
+      // The first one is what the picture follows; the others start elsewhere in the same recording.
+      else loop(buffer, layer, layer.speed ? (offset + nth * buffer.duration / 3) % buffer.duration : offset);
+    });
     fadeIn();
     setMotion(kind, { strength, seconds: buffer.duration, at: () => (offset + context.currentTime - started) % buffer.duration });
   }).catch(() => { if (!stopped) onFail(); });
@@ -156,7 +240,9 @@ function play(context: AudioContext, kind: AmbientKind, volume: number, onFail: 
     setVolume: (value: number) => {
       wanted = value;
       // Before the recording is there, nothing plays yet.
-      if (nodes.length) master.gain.setTargetAtTime(value, context.currentTime, 0.05);
+      if (!nodes.length) return;
+      shapes.forEach((shape) => shape(value, 0.6));
+      master.gain.setTargetAtTime(loudness(value), context.currentTime, 0.15);
     },
     stop: () => {
       stopped = true;
@@ -185,7 +271,7 @@ export function useAmbient(playing: boolean, onFail: (name: string) => void) {
       } else if (sound) sound.setVolume(volume);
       else {
         const context = soundContext();
-        if (context) running.current.set(kind, play(context, kind, volume, () => {
+        if (context) running.current.set(kind, play(context, outputOf(context), kind, volume, () => {
           // Off again, so that the next change of the mix or the timer tries once more.
           running.current.delete(kind);
           onFail(name);

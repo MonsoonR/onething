@@ -12,6 +12,8 @@ type Samples = Float32Array<ArrayBuffer>;
 
 export interface Recording {
   buffer: AudioBuffer;
+  /** Single pops or drops cut from the recording and scattered, for when there are only a few of them. */
+  grains?: AudioBuffer;
   /** How strong the sound is in each step of the loop, from 0 to 1. The picture moves with it. */
   strength: number[];
 }
@@ -70,6 +72,71 @@ export function strengthOf(samples: Samples, rate: number): number[] {
     (spread.at(nth - 1)! + level * 2 + spread[(nth + 1) % spread.length]!) / 4);
 }
 
+/** What to cut out of a recording: how long one pop or drop is, and how many there are in a second. */
+const GRAINS: Partial<Record<Recorded, { seconds: number; every: number }>> = {
+  fire: { seconds: 0.16, every: 2.6 },
+  rain: { seconds: 0.07, every: 13 },
+};
+const GRAIN_LOOP_SECONDS = 23;
+
+/** Where the clearest pops or drops of a recording are: short moments far louder than what is around them. */
+export function findGrains(samples: Samples, rate: number, seconds: number, most = 80): number[] {
+  const frame = Math.max(1, Math.floor(rate * 0.004));
+  const around = 60;
+  const levels = Array.from({ length: Math.floor(samples.length / frame) }, (_, nth) => {
+    let sum = 0;
+    // Steps between samples leave out the low rumble.
+    for (let index = nth * frame + 1; index < (nth + 1) * frame; index += 1) sum += (samples[index]! - samples[index - 1]!) ** 2;
+    return sum;
+  });
+  const total = [0];
+  levels.forEach((level, nth) => total.push(total[nth]! + level));
+  const spacing = Math.ceil(seconds * rate / frame);
+  const found: { nth: number; clear: number }[] = [];
+  for (let nth = around; nth < levels.length - around - spacing; nth += 1) {
+    const mean = (total[nth + around]! - total[nth - around]!) / (2 * around);
+    const clear = levels[nth]! / (mean || 1);
+    if (clear < 3) continue;
+    const last = found.at(-1);
+    if (last && nth - last.nth < spacing) {
+      if (clear > last.clear) found[found.length - 1] = { nth, clear };
+    } else found.push({ nth, clear });
+  }
+  return found.sort((left, right) => right.clear - left.clear).slice(0, most).map(({ nth }) => nth * frame);
+}
+
+/** Scatters cut-out pops or drops over a loop, each with its own place, strength and side. */
+export function scatter(samples: Samples, starts: readonly number[], rate: number, { seconds, every, loop = GRAIN_LOOP_SECONDS, random = Math.random }: {
+  seconds: number; every: number; loop?: number; random?: () => number;
+}): [Samples, Samples] {
+  const sides: [Samples, Samples] = [new Float32Array(rate * loop), new Float32Array(rate * loop)];
+  if (!starts.length) return sides;
+  const length = Math.floor(seconds * rate);
+  const attack = Math.floor(rate * 0.002);
+  for (let count = 0; count < loop * every; count += 1) {
+    const from = starts[Math.floor(random() * starts.length)]! - attack;
+    const at = Math.floor(random() * (rate * loop - length));
+    const level = 0.35 + random() ** 2 * 1.3;
+    const right = 0.2 + random() * 0.6;
+    let low = samples[Math.max(0, from)] ?? 0;
+    for (let index = 0; index < length; index += 1) {
+      const value = samples[from + index] ?? 0;
+      low += (value - low) * 0.03;
+      const shape = Math.min(1, index / attack) * Math.exp(-4.5 * index / length) * (1 - index / length);
+      const sound = (value - low) * shape * level;
+      sides[0][at + index]! += sound * (1 - right);
+      sides[1][at + index]! += sound * right;
+    }
+  }
+  return sides;
+}
+
+function bufferOf(channels: readonly Samples[]): AudioBuffer {
+  const buffer = new AudioBuffer({ length: channels[0]!.length, numberOfChannels: channels.length, sampleRate: RATE });
+  channels.forEach((samples, channel) => buffer.copyToChannel(samples, channel));
+  return buffer;
+}
+
 const loaded = new Map<Recorded, Promise<Recording>>();
 
 async function load(kind: Recorded): Promise<Recording> {
@@ -81,9 +148,11 @@ async function load(kind: Recorded): Promise<Recording> {
     const samples = source.getChannelData(channel).slice(trim, source.length - trim);
     return kind === 'thunder' ? thunderLoop(samples, RATE) : seamless(samples, SEAM_SECONDS * RATE);
   });
-  const buffer = new AudioBuffer({ length: channels[0]!.length, numberOfChannels: channels.length, sampleRate: RATE });
-  channels.forEach((samples, channel) => buffer.copyToChannel(samples, channel));
-  return { buffer, strength: strengthOf(channels[0]!, RATE) };
+  const recording = { buffer: bufferOf(channels), strength: strengthOf(channels[0]!, RATE) };
+  const cut = GRAINS[kind];
+  return cut
+    ? { ...recording, grains: bufferOf(scatter(channels[0]!, findGrains(channels[0]!, RATE, cut.seconds), RATE, cut)) }
+    : recording;
 }
 
 /** Loads a sound once. A failed load can be tried again. */

@@ -2,6 +2,7 @@ import { ChangePasswordRequestSchema, type Device } from '@kaoyan/contracts';
 import { ChevronDown, Laptop, LogOut, Pencil } from 'lucide-react';
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { Block } from '../../components/Block';
+import { useConfirm } from '../../components/Confirm';
 import { useRuntime, useRuntimeSnapshot } from '../../runtime/runtime-context';
 import { AuthRequiredError, SyncClientError } from '../../sync/errors';
 
@@ -70,7 +71,6 @@ export function AccountPanel() {
 
   const revoke = async (device: Device) => {
     if (device.isCurrent) return;
-    if (!window.confirm(`确定退出设备“${device.name}”吗？`)) return;
     setError('');
     try {
       await runtime.api.revokeDevice(device.id);
@@ -80,7 +80,6 @@ export function AccountPanel() {
   };
 
   const logoutOthers = async () => {
-    if (!window.confirm('确定退出除当前设备外的所有设备吗？')) return;
     setError('');
     try {
       await runtime.api.logoutOtherDevices();
@@ -118,6 +117,7 @@ export function AccountPanel() {
     finally { setPasswordBusy(false); }
   };
 
+  const { ask, dialog } = useConfirm();
   const listed = [...devices].sort((left, right) => Number(right.isCurrent) - Number(left.isCurrent));
   const row = (device: typeof devices[number]) => (
     <article className="device-row" key={device.id}>
@@ -140,13 +140,14 @@ export function AccountPanel() {
       </div>
       {renaming !== device.id ? <div className="device-row__actions">
         <button className="icon-button" type="button" aria-label={`重命名：${device.name}`} onClick={() => { setRenaming(device.id); setDeviceName(device.name); }}><Pencil size={16} /></button>
-        {!device.isCurrent ? <button className="button button--danger-ghost button--small" type="button" onClick={() => revoke(device)}>退出设备</button> : null}
+        {!device.isCurrent ? <button className="button button--danger-ghost button--small" type="button" onClick={() => ask({ title: `退出“${device.name}”？`, detail: '那台设备需要重新登录。', action: '确认退出', run: () => void revoke(device) })}>退出设备</button> : null}
       </div> : null}
     </article>
   );
 
   return (
     <Block title="账号与设备">
+      {dialog}
       <div className="account-status" aria-live="polite">
         {notice ? <p className="form-success" role="status">{notice}</p> : null}
         {error ? <p className="form-error" role="alert">{error}</p> : null}
@@ -163,7 +164,7 @@ export function AccountPanel() {
       <div className="card">
         <div className="card__title">
           <h3>登录过的设备</h3>
-          <button className="button button--outline button--small" type="button" onClick={logoutOthers} disabled={authMode !== 'authenticated'}>退出其他所有设备</button>
+          <button className="button button--outline button--small" type="button" onClick={() => ask({ title: '退出其他所有设备？', detail: '除了这台，其他设备都需要重新登录。', action: '全部退出', run: () => void logoutOthers() })} disabled={authMode !== 'authenticated'}>退出其他所有设备</button>
         </div>
         <div className="device-list" aria-busy={loading}>
           {listed.slice(0, SHOWN_DEVICES).map(row)}

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import type { Find } from './finds';
 
 const ART: Record<Find['id'], [viewBox: string, drawing: ReactNode]> = {
@@ -86,10 +86,15 @@ export function Campfire() {
   return <svg className="campfire" viewBox="0 0 90 90" aria-hidden="true">
     <radialGradient id="fire-glow"><stop stopColor="#f8b45c" stopOpacity=".6" /><stop offset="1" stopColor="#f8b45c" stopOpacity="0" /></radialGradient>
     <circle className="campfire__glow" fill="url(#fire-glow)" cx="45" cy="58" r="60" />
+    <path className="campfire__logs campfire__logs--more" d="M22 66 58 78M68 66 32 78" />
+    <path className="campfire__logs campfire__logs--most" d="M34 60 50 78M56 60 40 78" />
     <g className="campfire__flames">
+      <path className="flame flame--side" d="M30 76C20 74 19 64 25 56 27 60 30 59 31 55 35 62 38 70 34 76Z" />
+      <path className="flame flame--side" d="M60 76C70 74 72 63 66 53 64 58 61 58 59 53 55 62 53 70 57 76Z" />
       <path className="flame flame--out" d="M45 76C26 76 24 60 33 48 35 54 38 54 39 50 38 40 42 30 50 24 49 34 60 40 62 52 65 66 58 76 45 76Z" />
       <path className="flame flame--in" d="M45 76C35 76 34 66 39 60 41 63 43 62 43 58 44 53 46 50 49 47 49 54 56 58 55 66 54 73 51 76 45 76Z" />
     </g>
+    <g className="campfire__sparks">{[38, 52, 45, 58, 33, 48, 62, 41].map((x, nth) => <circle key={x} cx={x} cy="46" r={1.3 + nth % 3 * .5} style={{ '--nth': nth } as CSSProperties} />)}</g>
     <path className="campfire__logs" d="M28 72 62 79M62 72 28 79" />
     <path className="campfire__raft" d="M10 80H80L76 90H14Z" />
   </svg>;

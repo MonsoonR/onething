@@ -23,12 +23,15 @@ function Bars({ rows, format, tone }: {
   const max = Math.max(1, ...rows.map((row) => row.value));
   return <ul className="bars">{rows.map((row) => <li key={row.name}>
     <span>{row.name}</span>
-    <i className={`bars__bar bars__bar--${tone}`} style={{ width: `${row.value / max * 100}%` }} />
+    <i className="bars__track"><i className={`bars__bar bars__bar--${tone}`} style={{ width: `${row.value / max * 100}%` }} /></i>
     <strong>{format(row.value)}</strong>
   </li>)}</ul>;
 }
 
-export function ReviewPage({ sessions }: { sessions: readonly FocusSession[] }) {
+/** A phone shows this many sessions of a day until asked for all; a wide screen scrolls them in place. */
+const SHORT = 4;
+
+export function ReviewPage({ sessions, onArrange }: { sessions: readonly FocusSession[]; onArrange: () => void }) {
   const today = getDateKey();
   const [offset, setOffset] = useState(0);
   const [selected, setSelected] = useState(today);
@@ -37,15 +40,18 @@ export function ReviewPage({ sessions }: { sessions: readonly FocusSession[] }) 
     weekReview(sessions, weekStart(new Date(), offset - 1)),
     // `today` moves the week forward when the app stays open over midnight.
   ], [offset, sessions, today]);
+  const [allShown, setAllShown] = useState(false);
+  const select = (day: string) => { setSelected(day); setAllShown(false); };
   const move = (next: number) => {
     setOffset(next);
-    setSelected(next === 0 ? today : getDateKey(weekStart(new Date(), next)));
+    select(next === 0 ? today : getDateKey(weekStart(new Date(), next)));
   };
   const max = Math.max(1, ...week.days.map((day) => day.seconds));
   const inHours = max >= 3_600;
   const daySessions = week.sessions
     .filter((session) => getIsoDateKey(session.startedAt) === selected)
-    .sort((left, right) => left.startedAt.localeCompare(right.startedAt));
+    // The latest first: that is what a person comes to look at.
+    .sort((left, right) => right.startedAt.localeCompare(left.startedAt));
   const change = week.totalSeconds - previous.totalSeconds;
   const name = offset === 0 ? '这周' : offset === -1 ? '上周' : '那一周';
 
@@ -73,7 +79,7 @@ export function ReviewPage({ sessions }: { sessions: readonly FocusSession[] }) 
       aria-pressed={day.key === selected}
       aria-label={`${dayTitle(day.key)}，${formatDuration(day.seconds)}`}
       disabled={day.key > today}
-      onClick={() => setSelected(day.key)}
+      onClick={() => select(day.key)}
     >
       <span className="week__value">{day.seconds < 60 ? '' : inHours ? (day.seconds / 3_600).toFixed(1) : Math.round(day.seconds / 60)}</span>
       <i style={{ height: `${day.seconds / max * 100}%` }} />
@@ -81,15 +87,17 @@ export function ReviewPage({ sessions }: { sessions: readonly FocusSession[] }) 
     </button>)}</div>
     </section>
     <section className="card">
-      <h2>{dayTitle(selected)}</h2>
-      {daySessions.length ? <ol className="timeline">{daySessions.map((session) => <li key={session.id}>
+      <h2>{dayTitle(selected)}{daySessions.length ? <small>{daySessions.length} 段</small> : null}</h2>
+      {daySessions.length ? <><ol className={allShown ? 'timeline' : 'timeline timeline--short'} tabIndex={daySessions.length > SHORT ? 0 : undefined} aria-label="这一天的专注">{daySessions.map((session) => <li key={session.id}>
         <time>{time.format(new Date(session.startedAt))}–{time.format(new Date(session.endedAt))}</time>
         <div><strong>{session.taskTitle}</strong><small>{[
           subjectLabel(session.subject),
           session.result === 'completed' ? '' : `提前退出：${session.interruptionReason ?? '未填写原因'}`,
         ].filter(Boolean).join(' · ')}</small></div>
         <span>{formatDuration(session.effectiveSeconds)}</span>
-      </li>)}</ol> : <p className="muted">这一天没有专注记录。</p>}
+      </li>)}</ol>
+        {daySessions.length > SHORT ? <button className="button button--ghost timeline-more" type="button" aria-expanded={allShown} onClick={() => setAllShown(!allShown)}>{allShown ? '收起' : `全部 ${daySessions.length} 段`}</button> : null}
+      </> : <p className="muted">这一天没有专注记录。</p>}
     </section>
     </div>
     {week.totalSeconds ? <div className="review__columns">
@@ -99,7 +107,10 @@ export function ReviewPage({ sessions }: { sessions: readonly FocusSession[] }) 
         : <p className="muted">这一周没有被打断。</p>}</section>
     </div> : null}
     <section className="card">
-      <h2>海上风景<small>{found.length} / {FINDS.length}</small></h2>
+      <div className="card__title">
+        <h2>海上风景<small>{found.length} / {FINDS.length}</small></h2>
+        <button className="button button--outline button--small" type="button" onClick={onArrange}>布置海面</button>
+      </div>
       <ul className="finds">{FINDS.map((find) => {
         const missing = find.need - count;
         return <li key={find.id} className={missing > 0 ? 'finds__item finds__item--missing' : 'finds__item'}>

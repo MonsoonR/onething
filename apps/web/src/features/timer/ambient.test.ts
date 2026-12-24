@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { noiseLoop, readAmbient } from './ambient';
+import { between, noiseLoop, readAmbient, wordFor } from './ambient';
 
 it('reads a saved mix, including one sound from the first version', () => {
   expect(readAmbient('{"rain":0.3,"waves":0.8}')).toEqual({ rain: 0.3, waves: 0.8 });
@@ -22,4 +22,10 @@ it('makes noise that neither clips nor jumps where it loops', () => {
       expect(Math.abs(loop[0]! - loop[loop.length - 1]!)).toBeLessThanOrEqual(step);
     }
   }
+});
+
+it('names how strong the weather is, and lets layers in gradually', () => {
+  expect([0.05, 0.4, 0.6, 1].map((volume) => wordFor('fire', volume))).toEqual(['余烬', '小火', '旺火', '大火']);
+  const grows = between(0.4, 0.8);
+  expect([0, 0.4, 0.6, 0.8, 1].map(grows).map((value) => Number(value.toFixed(2)))).toEqual([0, 0, 0.5, 1, 1]);
 });
