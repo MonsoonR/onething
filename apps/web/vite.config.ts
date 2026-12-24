@@ -26,7 +26,7 @@ export const pwaOptions: Partial<VitePWAOptions> = {
     navigateFallback: 'index.html',
     navigateFallbackDenylist: [/^\/api(?:\/|$)/],
     globPatterns: ['**/*.{html,js,css,svg,png,woff2,webmanifest}'],
-    // Each Chinese font is split into about 100 files; keep the ones a page has used.
+    // Fonts come in many files, about 100 for a Chinese one; keep the ones a page has used.
     globIgnores: ['**/lxgwwenkai*', '**/noto-*.woff2', '**/tiktok-*.woff2'],
     runtimeCaching: [{
       urlPattern: /\/assets\/(?:lxgwwenkai|noto-|tiktok-)[^/]*\.woff2$/,
