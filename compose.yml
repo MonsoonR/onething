@@ -123,7 +123,7 @@ services:
       - backend
     healthcheck:
       test: ["CMD-SHELL", "test ! -f $$DATABASE_PATH || find /tmp -maxdepth 1 -name backup-healthy -mmin -2880 -print -quit | grep -q ."]
-      interval: 1h
+      interval: 1m
       timeout: 5s
       retries: 3
       start_period: 2m

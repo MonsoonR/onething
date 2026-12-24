@@ -16,7 +16,7 @@ import { SettingsPage } from './features/settings/SettingsPage';
 import { SyncNotice, SyncStatusPanel } from './features/sync/SyncStatusPanel';
 import { Library } from './features/tasks/Library';
 import { TaskForm, type TaskInput } from './features/tasks/TaskForm';
-import { notify, playChime, prepareSound } from './features/timer/alerts';
+import { notify, playChime, prepareSound, warmChimes } from './features/timer/alerts';
 import { useAmbient } from './features/timer/ambient';
 import { planBreak } from './features/timer/auto-break';
 import { useTimerCompletion } from './features/timer/use-timer-completion';
@@ -33,11 +33,11 @@ const NAV = [['now', '此刻'], ['review', '回顾'], ['settings', '设置']] as
 const UNDO_MS = 6_000;
 const LEFTOVERS_KEY = 'onething-leftovers-dismissed';
 
-function currentRoute(): Route {
-  const value = globalThis.location?.hash?.replace(/^#\/?/, '') ?? '';
+function currentRoute(): { route: Route; section: string } {
+  const [value, section = ''] = (globalThis.location?.hash?.replace(/^#\/?/, '') ?? '').split('/');
   // "records" is the address the review page had before the redesign.
-  if (value === 'records') return 'review';
-  return value === 'review' || value === 'settings' || value === 'invites' ? value : 'now';
+  if (value === 'records') return { route: 'review', section: '' };
+  return { route: value === 'review' || value === 'settings' || value === 'invites' ? value : 'now', section };
 }
 
 function readDismissed(): string {
@@ -50,7 +50,7 @@ function AppContent() {
   const data = useReplicaData(runtime.database, activeUserId);
   const timerState = useTimerState(runtime.database, activeUserId);
   const queue = activeUserId ? runtime.queueFor(activeUserId) : null;
-  const [route, setRoute] = useState<Route>(currentRoute);
+  const [{ route, section }, setRoute] = useState(currentRoute);
   const [editor, setEditor] = useState<Editor>(null);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -84,16 +84,15 @@ function AppContent() {
       return false;
     }
   }, [toast]);
-  /** Settings opens at the scenery when the review page sent the person there. */
-  const [toScenery, setToScenery] = useState(false);
+  /** Wide screens show every group, so jump to the requested card there. */
   useEffect(() => {
-    if (!toScenery || route !== 'settings') return;
-    document.getElementById('scenery')?.scrollIntoView({ block: 'center' });
-    setToScenery(false);
-  }, [route, toScenery]);
-  const go = useCallback((next: Route) => {
-    window.location.hash = `#/${next}`;
-    setRoute(next);
+    if (route !== 'settings' || !window.matchMedia?.('(min-width: 900px)').matches) return;
+    if (section === 'appearance') document.getElementById('scenery')?.scrollIntoView({ block: 'center' });
+    if (section === 'data') document.querySelector('.settings-data .block')?.scrollIntoView({ block: 'start' });
+  }, [route, section]);
+  const go = useCallback((next: Route, section = '') => {
+    window.location.hash = `#/${next}${section ? '/' + section : ''}`;
+    setRoute({ route: next, section });
     window.scrollTo({ top: 0 });
   }, []);
   useEffect(() => {
@@ -101,14 +100,26 @@ function AppContent() {
     window.addEventListener('hashchange', update);
     return () => window.removeEventListener('hashchange', update);
   }, []);
-  useEffect(() => {
-    // A reload or another page can hold the timer, so any gesture enables sound.
-    window.addEventListener('pointerdown', prepareSound, { once: true });
-    return () => window.removeEventListener('pointerdown', prepareSound);
-  }, []);
-
   const settings = data.settings as Settings | null;
   const effective = useMemo(() => ({ ...DEFAULT_SETTINGS, ...(settings ?? {}) }) as Settings, [settings]);
+  useEffect(() => {
+    // A reload or another page can hold the timer, so any gesture enables sound.
+    let warmed = false;
+    const unlock = () => {
+      prepareSound();
+      if (effective.soundEnabled && !warmed) {
+        warmChimes();
+        warmed = true;
+      }
+    };
+    window.addEventListener('pointerdown', unlock);
+    window.addEventListener('keydown', unlock);
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, [effective.soundEnabled]);
+
   const dailyTasks = useMemo(() => (data.dailyTasks as DailyTask[]).filter((task) => task.id !== removed), [data.dailyTasks, removed]);
   const tasks = useMemo(() => (data.tasks as Task[]).filter((task) => task.id !== removed), [data.tasks, removed]);
   const sessions: FocusSession[] = data.focusSessions;
@@ -120,7 +131,7 @@ function AppContent() {
   const reconciling = timerState.viewModel.reconciliation !== null;
   const soundFailed = useCallback((name: string) => toast(`${name}没能加载，联网后再试`, true), [toast]);
   const [ambient, setAmbient] = useAmbient(timer?.phase === 'focus' && !reconciling &&
-    ['starting', 'running', 'resuming'].includes(timer.status), soundFailed);
+    ['starting', 'running', 'resuming'].includes(timer.status), soundFailed, new Date(timerState.clock.nowMs).getHours());
   const nextOrder = todayTasks.reduce((max, task) => Math.max(max, task.sortOrder + 1), 0);
   const current = (timer ? dailyTasks.find((task) => task.id === timer.dailyTaskId) : null) ??
     todayTasks.find((task) => task.id === selectedId && task.status !== 'completed') ??
@@ -132,7 +143,7 @@ function AppContent() {
 
   const finished = useCallback((phase: string, timerId: string) => {
     const focus = phase === 'focus';
-    if (effective.soundEnabled) playChime();
+    if (effective.soundEnabled) playChime(focus ? 'focus' : 'break');
     if (effective.notificationsEnabled && document.visibilityState !== 'visible')
       void notify(focus ? '这一段专注完成了' : '休息结束', focus ? '已经记下，先休息一下。' : '准备好了就开始下一段。', timerId);
   }, [effective.notificationsEnabled, effective.soundEnabled]);
@@ -146,9 +157,12 @@ function AppContent() {
       // Another round on a task that already reached its estimate reopens it.
       if (task.status === 'awaiting_confirmation' || task.status === 'completed')
         await queue.restoreDailyTask(task.id);
-      await queue.startTimerForDailyTask(
-        crypto.randomUUID(), task.id, 'focus', getDurations(effective, task.timerPreset).focus,
+      const id = crypto.randomUUID();
+      const operation = await queue.startTimerForDailyTask(
+        id, task.id, 'focus', getDurations(effective, task.timerPreset).focus,
       );
+      // Double taps can share the same pending operation. Only its creator rings.
+      if (effective.soundEnabled && operation.entityId === id) playChime('start');
     });
   }, [effective, queue, run]);
 
@@ -255,6 +269,7 @@ function AppContent() {
     if (!timer) return;
     await run(async () => {
       await queue.exitTimer(timer.id, '结束休息');
+      if (effective.soundEnabled && action !== 'again') playChime('stop');
       if (action) setAfterTimer({ timerId: timer.id, taskId: timer.dailyTaskId, action });
     });
   };
@@ -285,7 +300,7 @@ function AppContent() {
       onClick={(event) => { event.preventDefault(); go(key); }}
     >{label}{key === 'now' && timer && route !== 'now' ? ` ${timerState.clockText}` : ''}</a>)}</nav>
   </header>;
-  const notice = <SyncNotice rejectedCount={data.rejectedCount} conflictCount={data.openConflictCount} onViewIssues={() => go('settings')} />;
+  const notice = <SyncNotice rejectedCount={data.rejectedCount} conflictCount={data.openConflictCount} onViewIssues={() => go('settings', 'data')} />;
 
   let page: React.ReactNode;
   if (route === 'now') page = <NowPage
@@ -323,6 +338,7 @@ function AppContent() {
     onExit={async (reason) => {
       if (!timer) return;
       await queue.exitTimer(timer.id, reason);
+      if (effective.soundEnabled) playChime('stop');
       if (reason === '任务已完成') setAfterTimer({ timerId: timer.id, taskId: timer.dailyTaskId, action: 'complete' });
     }}
     onToggle={(task) => void run(() => task.status === 'completed' ? queue.restoreDailyTask(task.id) : queue.completeDailyTask(task.id))}
@@ -340,9 +356,10 @@ function AppContent() {
     onMessage={toast}
   />;
   else page = <div className="sheet">{nav}<div className="sheet__notice">{notice}</div>{
-    route === 'review' ? <ReviewPage sessions={sessions} onArrange={() => { go('settings'); setToScenery(true); }} />
+    route === 'review' ? <ReviewPage section={section} sessions={sessions} onArrange={() => go('settings', 'appearance')} />
       : route === 'invites' && isAdmin ? <InvitationManagement />
         : <SettingsPage
+          section={section}
           settings={settings}
           scenery={<SceneryPicker hidden={hidden} count={finishedSessions(sessions)} onChange={setHidden} />}
           conflicts={data.conflicts}

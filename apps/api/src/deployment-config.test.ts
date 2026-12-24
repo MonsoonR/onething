@@ -6,6 +6,16 @@ const root = resolve(import.meta.dirname, '../../..');
 const read = (path: string) => readFileSync(resolve(root, path), 'utf8');
 
 describe('self-hosted deployment configuration', () => {
+  it('prepares a fresh Compose host and verifies the admin before opening the public entry', () => {
+    const script = read('scripts/compose-install.sh');
+    for (const entry of ['data 10001', 'backups 10001', 'caddy-data 1000', 'caddy-config 1000'])
+      expect(script).toContain('prepare_dir ' + entry);
+    expect(script).toContain('APP_ORIGIN=https://$domain');
+    expect(script).toContain('cmp -s - .env');
+    expect(script).toMatch(/compose config --quiet[\s\S]*up -d .*--wait .*api web[\s\S]*account.js init[\s\S]*account_status\) == initialized[\s\S]*up -d .*--wait .*backup caddy/);
+    expect(script).not.toMatch(/kubectl|git rev-parse|--password|chmod 777/);
+  });
+
   it('preserves the Compose integration topology without Kubernetes coupling', () => {
     const compose = read('compose.yml');
     expect(compose).not.toMatch(/kubectl|kubernetes/i);

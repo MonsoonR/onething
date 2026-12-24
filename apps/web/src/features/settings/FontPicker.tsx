@@ -22,7 +22,7 @@ export function FontPicker({ onError }: { onError: (message: string) => void }) 
     }
   };
   return <Block title="字体" note="只影响这台设备"><div className="card">
-    <fieldset className="segments segments--four"><legend className="sr-only">界面字体</legend><div>
+    <fieldset className="segments"><legend className="sr-only">界面字体</legend><div>
       {FONTS.map(([key, label]) => <label key={key} className={font === key ? 'segment segment--on' : 'segment'}>
         <input type="radio" name={name} value={key} checked={font === key} onChange={() => void choose(key)} />{label}
       </label>)}

@@ -1,35 +1,60 @@
+import start from '../../assets/sounds/start.mp3';
+import stop from '../../assets/sounds/stop.mp3';
+import bell from '../../assets/sounds/focus-bell.mp3';
+import wood from '../../assets/sounds/break-wood.mp3';
+
+const CUES = { start, stop, focus: bell, break: wood };
+type Cue = keyof typeof CUES;
+const clips = new Map<Cue, Promise<AudioBuffer>>();
 let context: AudioContext | null = null;
 
 /** Browsers only allow sound after a user gesture, so prepare it on one. */
 export function prepareSound(): void {
   try {
     const current = soundContext();
-    if (current?.state === 'suspended') void current.resume();
+    if (current && current.state !== 'running') void current.resume().catch(() => {});
   } catch { /* Sound is optional. */ }
 }
 
 /** The shared context, made on demand; it stays silent until a user gesture. */
 export function soundContext(): AudioContext | null {
-  if (!context) try { context = new AudioContext(); } catch { /* Sound is optional. */ }
+  if (!context || context.state === 'closed') try { context = new AudioContext(); } catch { return null; }
   return context;
 }
 
-export function playChime(): void {
-  if (!context) return;
-  try {
-    [660, 880, 990].forEach((frequency, index) => {
-      const at = context!.currentTime + index * 0.22;
-      const oscillator = context!.createOscillator();
-      const gain = context!.createGain();
-      oscillator.frequency.value = frequency;
-      gain.gain.setValueAtTime(0.0001, at);
-      gain.gain.exponentialRampToValueAtTime(0.25, at + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.6);
-      oscillator.connect(gain).connect(context!.destination);
-      oscillator.start(at);
-      oscillator.stop(at + 0.65);
+function clip(cue: Cue, audio: AudioContext) {
+  let buffer = clips.get(cue);
+  if (!buffer) {
+    buffer = fetch(CUES[cue]).then(async (response) => {
+      if (!response.ok) throw new Error('Missing timer sound');
+      return audio.decodeAudioData(await response.arrayBuffer());
     });
-  } catch { /* Sound is optional. */ }
+    clips.set(cue, buffer);
+    void buffer.catch(() => clips.delete(cue));
+  }
+  return buffer;
+}
+
+/** Prepare on a gesture so even the first click can sound immediately. */
+export function warmChimes(): void {
+  const audio = soundContext();
+  if (audio) for (const cue of Object.keys(CUES) as Cue[]) void clip(cue, audio);
+}
+
+let latest = 0;
+export function playChime(cue: Cue): void {
+  const audio = context;
+  if (!audio) return;
+  const request = ++latest;
+  const requestedAt = performance.now();
+  void clip(cue, audio).then((buffer) => {
+    // An old click must not ring after a slow download or when a tab wakes.
+    if (request !== latest || audio.state !== 'running' || performance.now() - requestedAt > 1500) return;
+    const source = audio.createBufferSource();
+    source.buffer = buffer;
+    source.connect(audio.destination);
+    source.start();
+  }).catch(() => { /* A missing cue must never block the timer. */ });
 }
 
 export async function requestNotifications(): Promise<boolean> {

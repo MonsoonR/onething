@@ -12,13 +12,13 @@ export async function login(page: Page): Promise<Page> {
 }
 
 /** Navigation is hidden during a timer, so tests move by address. */
-export async function open(page: Page, route: 'now' | 'review' | 'settings' | 'invites') {
+export async function open(page: Page, route: 'now' | 'review' | 'settings' | 'settings/data' | 'invites') {
   await page.evaluate((value) => { window.location.hash = `#/${value}`; }, route);
   await expect(page.locator(route === 'now' ? '.now' : '.page')).toBeVisible();
 }
 
 export async function sync(page: Page) {
-  await open(page, 'settings');
+  await open(page, 'settings/data');
   const status = page.locator('details.sync-status');
   const summary = status.locator('> summary');
   if (!(await status.evaluate((element) => element.hasAttribute('open'))))

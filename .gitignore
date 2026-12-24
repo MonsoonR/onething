@@ -15,5 +15,6 @@ caddy-config/
 *.sqlite-*
 *.sqlite.gz
 .maintenance.lock
+.compose-installed
 .smoke-*/
 kaoyan-pomodoro-export-*.json

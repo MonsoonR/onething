@@ -13,7 +13,8 @@
 - 计时模式：25/5、50/10、自定义；开始前可临时换时长
 - 自动衔接：专注结束后自动进入休息，并按设置的间隔安排长休息；停在任何页面都会照常结束并记录
 - 提醒：结束时响提示音，也可以开启桌面通知（需要保持网页打开）
-- 环境音：专注时可同时播放雨声、海浪、风声、远雷、篝火、虫鸣（真实录音）和白噪音、低鸣（合成），各自调大小；调的不只是音量，篝火从余烬到大火，雨从细雨到暴雨，声音的疏密和画面一起变；海面随录音里的浪起伏；离线可用，暂停和休息时自动停下。录音来源和授权见 [CREDITS.md](apps/web/src/assets/sounds/CREDITS.md)
+- 专注时点「氛围」可选海岸、窗边雨、营火夜。自动模式按设备当地时间切换，早上 6 点起是海岸，中午 12 点起是窗边雨，晚上 6 点起是营火夜。无需定位。总音量独立于天气强度，展开「微调」可自由搭配八种声音。偏好保存在本机，暂停和休息时环境音自动淡出。
+- 在「设置 → 提醒」里统一开关计时提示音。开始专注、主动结束、专注到时、休息到时各有一种声音。所有音效支持离线使用，详见[音效来源](apps/web/src/assets/sounds/CREDITS.md)。
 - 海上风景：完成的专注越多，海上的东西越多，从小船到流星共八样；一只海豹在专注时睡觉，暂停和休息时醒来。全部由专注记录算出，各设备一致。每一样都可以单独收起，默认全部显示，选择只存在当前设备
 - 记下杂念：专注时想到别的事，先记进今天的清单
 - 提前退出：退出专注时记录原因
@@ -77,20 +78,24 @@ pnpm exec playwright install chromium
 
 ## 字体
 
-中文默认使用[霞鹜文楷屏幕阅读版](https://github.com/lxgw/LxgwWenKai-Screen)，可在设置里换成思源宋体、TikTok Sans 或系统字体，选择只影响当前设备。TikTok Sans 没有中文字形，选它时数字和英文用 TikTok Sans，中文用思源黑体。时钟数字使用 Barlow Semi Condensed，均以 SIL OFL 1.1 授权，随应用一起托管。
+界面字体可选系统默认、宋体（思源宋体）和手写体（[霞鹜文楷屏幕阅读版](https://github.com/lxgw/LxgwWenKai-Screen)）。首次打开使用手写体，旧版黑体偏好回退到系统默认，选择仅保存在本机。时钟数字使用 Barlow Semi Condensed。应用自带的字体按 SIL OFL 1.1 授权。
 
 ## 项目结构
 
 - `apps/api`：认证、邀请码、业务 API、同步服务与 SQLite 迁移
 - `apps/web`：React PWA、IndexedDB 离线副本与同步客户端
 - `packages/contracts`：前后端共享的请求、响应与数据校验
-- `scripts`：Kubernetes 生产更新与显式恢复、本地/遗留 Compose 维护和容器集成测试
+- `scripts`：Docker Compose 安装与恢复、容器集成测试及历史集群维护工具
 
 ## 自托管同步版
 
-当前生产环境运行在 Kubernetes，更新入口为 `scripts/update.sh`（默认仅 Plan，只有显式 `--execute` 才变更集群）。Kubernetes 拓扑、镜像约束、短维护窗口、备份与失败边界见 [部署文档](docs/deployment.md)；从旧单账号数据库升级前，必须先阅读 [多用户迁移 Runbook](docs/multi-user-migration-runbook.md)。
+推荐用 [Docker Compose 单机部署](docs/compose.md)。准备好域名和开放 80、443 端口的 Linux 主机，在解压目录执行以下命令，按提示创建管理员。
 
-`compose.yml` 与 Caddy 配置继续用于本地容器集成测试和已停止旧服务器的短期回滚参考，不是当前生产更新方式。
+```bash
+sudo bash scripts/compose-install.sh focus.example.com admin@example.com
+```
+
+替换示例域名和邮箱。新安装会使用空数据库。旧库迁移先读 [多用户迁移说明](docs/multi-user-migration-runbook.md)。历史 [Kubernetes 操作手册](docs/deployment.md) 和 `scripts/update.sh` 仅供原集群维护使用。
 
 初始化得到的原始账号是管理员。管理员登录后可在“邀请管理”创建一次性链接。本地开发时按用户名安全重置密码：
 

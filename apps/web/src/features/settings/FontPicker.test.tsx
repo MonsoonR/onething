@@ -10,9 +10,19 @@ afterEach(() => { cleanup(); localStorage.clear(); delete document.documentEleme
 it('applies a font at once and remembers it on this device', async () => {
   expect(readFont()).toBe('wenkai');
   render(<FontPicker onError={vi.fn()} />);
-  await userEvent.click(screen.getByRole('radio', { name: '系统字体' }));
+  expect(screen.getAllByRole('radio')).toHaveLength(3);
+  await userEvent.click(screen.getByRole('radio', { name: '系统默认' }));
   expect(document.documentElement.dataset.font).toBe('system');
   expect(readFont()).toBe('system');
+});
+
+it('uses system defaults for the retired sans choice and preserves the other choices', () => {
+  localStorage.setItem('onething-font', 'sans');
+  expect(readFont()).toBe('system');
+  for (const key of ['serif', 'wenkai', 'system']) {
+    localStorage.setItem('onething-font', key);
+    expect(readFont()).toBe(key);
+  }
 });
 
 it('ignores an unknown saved font', () => {
