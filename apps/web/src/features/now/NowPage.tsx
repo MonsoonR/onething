@@ -1,14 +1,15 @@
 import type { DailyTask, FocusSession } from '@kaoyan/contracts';
 import { Check, Library as LibraryIcon, MoreHorizontal, PencilLine, Play, RotateCw, SkipForward, X } from 'lucide-react';
-import { useEffect, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import { Brand } from '../../components/Brand';
 import { useLinger } from '../../components/use-linger';
 import { PRESETS, formatDuration, subjectLabel } from '../../model.js';
 import type { OfflineOperationQueue } from '../../sync/queue';
 import { FINDS, finishedSessions, foundBy } from './finds';
 import { Scene, Water } from './Scene';
+import { useReorder } from './use-reorder';
 import { AmbientPicker, describeMix } from '../timer/AmbientPicker';
-import { DockButton } from '../timer/DockButton';
+import { DockButton, SPACE } from '../timer/DockButton';
 import { TimerControls } from '../timer/TimerControls';
 import { TimerIssue } from '../timer/TimerIssue';
 import { prepareSound } from '../timer/alerts';
@@ -28,7 +29,7 @@ function clockOf(seconds: number): string {
 export function NowPage({
   nav, notice, ambient, onAmbient, todayTasks, current, sessions, timerState, queue, offline, focusSeconds, planned,
   leftovers, onSelect, onPreset, onStart, onBreakAgain, onBreakDone, onBreakSkip, onExit, onToggle,
-  onQuickAdd, onPark, onEdit, onOpenLibrary, onCarry, onDismissLeftovers, onMessage,
+  onQuickAdd, onPark, onMove, onEdit, onOpenLibrary, onCarry, onDismissLeftovers, onMessage,
 }: {
   nav: ReactNode;
   notice: ReactNode;
@@ -55,6 +56,8 @@ export function NowPage({
   onToggle: (task: DailyTask) => void;
   onQuickAdd: (text: string) => Promise<boolean>;
   onPark: (text: string) => Promise<boolean>;
+  /** Moves a task to a place among the open or the finished ones. */
+  onMove: (task: DailyTask, to: number) => void;
   onEdit: (task: DailyTask) => void;
   onOpenLibrary: () => void;
   onCarry: () => void;
@@ -92,11 +95,29 @@ export function NowPage({
   const [lengths, lengthsLeaving] = useLinger(timer || !current ? undefined : true, LEAVE_MS);
   const weather = timer && !resting ? ambient : SILENT;
 
-  const soundOpen = panel === 'sound' && timer?.phase === 'focus';
+  const shownPanel = timer?.phase === 'focus' ? panel : null;
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const press = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || document.querySelector('[role="dialog"]')) return;
+      if (event.key === 'Escape') setPanel(null);
+      if (event.code !== 'Space' || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+      if ((event.target as Element).closest('button, input, a, summary, [role="option"]')) return;
+      const button = root.current?.querySelector<HTMLButtonElement>('[aria-keyshortcuts="Space"]:enabled');
+      if (!button) return;
+      event.preventDefault();
+      button.click();
+    };
+    document.addEventListener('keydown', press);
+    return () => document.removeEventListener('keydown', press);
+  }, []);
+  const startable = !timer && !viewModel.reconciliation && current?.status !== 'active' ? current : null;
+  const [startRef, startAway] = useAway<HTMLDivElement>(startable !== null);
+  const start = (task: DailyTask) => { prepareSound(); setPanel(null); onStart(task); };
 
-  return <div className={['now', timer ? 'now--running' : '', soundOpen ? 'now--sound' : ''].join(' ')} style={{ '--on': Object.keys(ambient).length } as CSSProperties}>
+  return <div ref={root} className={['now', timer ? 'now--running' : '', shownPanel ? `now--${shownPanel}` : ''].join(' ')} style={{ '--on': Object.keys(ambient).length } as CSSProperties}>
     <main className={resting ? 'field field--rest' : 'field'} style={{ '--level': level } as CSSProperties}>
-      <div className="field__sky">
+      <div className="field__sky" onClick={() => setPanel(null)}>
       <Scene
         sounds={weather}
         still={paused}
@@ -129,14 +150,15 @@ export function NowPage({
         {notice}
         {title ? <div className="field__task">{about ? <p>{about}</p> : null}<h1>{title}</h1></div> : null}
         {viewModel.reconciliation ? <TimerIssue model={viewModel.reconciliation} queue={queue} onMessage={onMessage} />
-          : !timer ? current ? <div className="dock">
+          : !timer ? current ? <div className="dock" ref={startRef}>
             <DockButton
               main
               icon={<Play size={22} fill="currentColor" />}
               label="开始专注"
               aria-label={`开始专注：${current.title}`}
+              {...SPACE}
               disabled={current.status === 'active' || viewModel.pending}
-              onClick={() => { prepareSound(); setPanel(null); onStart(current); }}
+              onClick={() => start(current)}
             />
           </div> : null
             : resting ? ending ? null : <BreakActions onAgain={onBreakAgain} onDone={onBreakDone} onSkip={onBreakSkip} completed={current?.status === 'completed'} />
@@ -147,20 +169,20 @@ export function NowPage({
                   onResume={() => { prepareSound(); return queue.resumeTimer(timer.id); }}
                   onExit={onExit}
                   before={<DockButton
+                    icon={<PencilLine size={20} />}
+                    label="记一笔"
+                    aria-expanded={panel === 'note'}
+                    onClick={() => setPanel(panel === 'note' ? null : 'note')}
+                  />}
+                  after={<DockButton
                     icon={sound.icon}
                     label={sound.label}
                     aria-label={`声音：${sound.detail}`}
                     aria-expanded={panel === 'sound'}
                     onClick={() => setPanel(panel === 'sound' ? null : 'sound')}
                   />}
-                  after={<DockButton
-                    icon={<PencilLine size={20} />}
-                    label="记一笔"
-                    aria-expanded={panel === 'note'}
-                    onClick={() => setPanel(panel === 'note' ? null : 'note')}
-                  />}
                 />
-                {panel ? <div className={`panel panel--${panel}`} onKeyDown={(event) => { if (event.key === 'Escape') setPanel(null); }}>
+                {panel ? <div className={`panel panel--${panel}`}>
                   <header><h2>{panel === 'sound' ? '声音' : '记一笔'}</h2><button className="icon-button" type="button" aria-label="收起" onClick={() => setPanel(null)}><X size={18} /></button></header>
                   {panel === 'sound' ? <AmbientPicker mix={ambient} onChange={onAmbient} /> : <LineForm autoFocus label="记下别的事" placeholder="先记下来，结束后再做" action="记下" onSubmit={async (text) => {
                     const saved = await onPark(text);
@@ -176,7 +198,7 @@ export function NowPage({
       <LineForm label="添加今天要做的事" placeholder="添加任务，可加 #科目" action="添加" onSubmit={onQuickAdd} />
       {([['', open], ['做完了', finished]] as const).map(([name, tasks]) => tasks.length ? <section className="tasks" key={name}>
         {name ? <h3>{name}</h3> : null}
-        <ul>{tasks.map((task) => {
+        <TaskList onDrop={(from, to) => onMove(tasks[from]!, to)}>{tasks.map((task) => {
           const done = task.status === 'completed';
           const seconds = spent(task.id);
           const meta = [
@@ -186,9 +208,10 @@ export function NowPage({
           return <li key={task.id} className={['task', done ? 'task--done' : '', current?.id === task.id ? 'task--current' : ''].join(' ')}>
             <button className="task__check" type="button" role="checkbox" aria-checked={done} aria-label={`完成：${task.title}`} onClick={() => onToggle(task)}><i>{done ? <Check size={15} strokeWidth={3} /> : null}</i></button>
             <button className="task__pick" type="button" disabled={done} aria-pressed={current?.id === task.id} onClick={() => onSelect(task)}><span>{task.title}</span>{meta ? <small>{meta}</small> : null}</button>
+            {startable && !done ? <button className="icon-button task__start" type="button" aria-label={`直接开始：${task.title}`} title="直接开始" disabled={viewModel.pending} onClick={() => start(task)}><Play size={17} fill="currentColor" /></button> : null}
             <button className="icon-button" type="button" aria-label={`编辑：${task.title}`} onClick={() => onEdit(task)}><MoreHorizontal size={18} /></button>
           </li>;
-        })}</ul>
+        })}</TaskList>
       </section> : null)}
       <button className="button button--ghost today__library" type="button" onClick={onOpenLibrary}><LibraryIcon size={17} />从任务库添加</button>
       {leftovers ? <section className="leftovers" aria-label="没做完的任务">
@@ -197,7 +220,28 @@ export function NowPage({
         <div><button className="button button--small button--dark" type="button" onClick={onCarry}>带到今天</button><button className="button button--small button--ghost" type="button" onClick={onDismissLeftovers}>不用了</button></div>
       </section> : null}
     </aside> : null}
+    {startable && startAway ? <div className="start-bar">
+      <span>{startable.title}</span>
+      <button className="button button--primary" type="button" aria-label={`开始：${startable.title}`} disabled={viewModel.pending} onClick={() => start(startable)}><Play size={18} fill="currentColor" />开始 {focusSeconds[startable.timerPreset] / 60} 分钟</button>
+    </div> : null}
   </div>;
+}
+
+function TaskList({ onDrop, children }: { onDrop: (from: number, to: number) => void; children: ReactNode }) {
+  return <ul onPointerDown={useReorder(onDrop)}>{children}</ul>;
+}
+
+/** Whether an element has been scrolled off the screen. */
+function useAway<T extends Element>(present: boolean) {
+  const element = useRef<T>(null);
+  const [away, setAway] = useState(false);
+  useEffect(() => {
+    if (!present || !element.current || typeof IntersectionObserver === 'undefined') return undefined;
+    const observer = new IntersectionObserver(([entry]) => setAway(!entry!.isIntersecting));
+    observer.observe(element.current);
+    return () => { observer.disconnect(); setAway(false); };
+  }, [present]);
+  return [element, away] as const;
 }
 
 /** When the list would be done if the person started now. Past midnight, how long it takes. */

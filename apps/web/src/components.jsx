@@ -20,7 +20,10 @@ export function Modal({ open, title, children, onClose, size = 'medium', dismiss
       }
     };
     document.addEventListener('keydown', handler);
-    queueMicrotask(() => ref.current?.focus());
+    queueMicrotask(() => {
+      // A field that asked for the focus keeps it.
+      if (!ref.current?.contains(document.activeElement)) ref.current?.focus();
+    });
     return () => {
       document.removeEventListener('keydown', handler);
       const returnFocus = returnFocusRef.current;

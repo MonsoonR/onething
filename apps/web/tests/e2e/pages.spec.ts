@@ -97,8 +97,10 @@ test('every page works at every size', async ({ browser, page }, testInfo) => {
     return notice.bottom <= controls.top || notice.top >= controls.bottom;
   })).toBe(true);
   await page.evaluate(() => document.querySelector('.pwa-notice')!.remove());
-  await page.getByRole('button', { name: '收起' }).click();
-  await page.getByRole('button', { name: '暂停计时器' }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: '收起' })).toHaveCount(0);
+  await page.locator('.field').click({ position: { x: 5, y: 200 } });
+  await page.keyboard.press('Space');
   await expect(page.getByRole('button', { name: '继续计时器' })).toBeVisible();
   await expect.poll(loops).toBe(0);
   await page.getByRole('button', { name: '提前退出计时器' }).click();
@@ -174,4 +176,52 @@ test('unfinished tasks from yesterday can be brought into today', async ({ page 
   await page.getByRole('button', { name: '带到今天' }).click();
   await expect(page.locator('.task').filter({ hasText: title })).toHaveCount(1);
   await expect(page.getByText(/昨天剩下/)).toHaveCount(0);
+});
+
+test('a task starts, moves and goes from where it is in the list', async ({ page }, testInfo) => {
+  const name = (index: number) => `列表里第${index}件 ${testInfo.project.name}`;
+  await login(page);
+  for (let index = 1; index <= 8; index += 1) await addTask(page, name(index));
+  const listed = page.locator('.task').filter({ hasText: testInfo.project.name }).filter({ hasText: '列表里第' });
+  const order = async () => (await listed.allTextContents()).map((text) => Number(/第(\d)件/.exec(text)![1]));
+  const remove = async (index: number) => {
+    await page.getByRole('button', { name: `编辑：${name(index)}` }).click();
+    await page.getByRole('button', { name: '删除' }).click();
+    await expect(listed).toHaveCount(7);
+  };
+
+  await remove(2);
+  await page.getByRole('button', { name: '撤销' }).click();
+  await expect(listed).toHaveCount(8);
+  await remove(3);
+  // Once the offer to undo is gone, so is the task.
+  await expect(page.getByRole('button', { name: '撤销' })).toHaveCount(0, { timeout: 10_000 });
+  await page.reload();
+  await expect(listed).toHaveCount(7);
+
+  await listed.last().scrollIntoViewIfNeeded();
+  const [from, to] = [await listed.nth(6).boundingBox(), await listed.nth(4).boundingBox()];
+  await page.mouse.move(from!.x + 90, from!.y + from!.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to!.x + 90, to!.y + 4, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(order).toEqual([1, 2, 4, 5, 8, 6, 7]);
+  await sync(page);
+  await page.reload();
+  await expect.poll(order).toEqual([1, 2, 4, 5, 8, 6, 7]);
+
+  const width = page.viewportSize()!.width;
+  if (width > 860) {
+    await listed.last().hover();
+    await listed.last().getByRole('button', { name: '直接开始' }).click();
+  } else {
+    await listed.last().locator('.task__pick').click();
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    // On a phone the start button is out of sight down here, so a bar stands in for it.
+    await page.getByRole('button', { name: `${width <= 480 ? '开始' : '开始专注'}：${name(7)}` }).click();
+  }
+  await expect(page.getByRole('timer')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(name(7));
+  await exit(page, '任务已完成');
+  await expect(page.getByRole('checkbox', { name: `完成：${name(7)}` })).toBeChecked();
 });

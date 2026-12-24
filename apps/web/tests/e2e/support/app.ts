@@ -43,8 +43,7 @@ export async function start(page: Page, title: string) {
 
 export async function exit(page: Page, reason = '计划调整') {
   await page.getByRole('button', { name: '提前退出计时器' }).click();
-  await page.getByRole('radio', { name: reason }).check();
-  await page.getByRole('button', { name: '确认退出' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: reason }).click();
   await expect(page.getByRole('timer')).toHaveCount(0);
 }
 

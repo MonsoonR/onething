@@ -5,6 +5,9 @@ import { Block } from '../../components/Block';
 import { useRuntime, useRuntimeSnapshot } from '../../runtime/runtime-context';
 import { AuthRequiredError, SyncClientError } from '../../sync/errors';
 
+/** Older devices stay folded away. */
+const SHOWN_DEVICES = 3;
+
 function readableError(error: unknown): string {
   if (error instanceof SyncClientError) {
     if (error.code === 'INVALID_CURRENT_PASSWORD') return '当前密码不正确。';
@@ -115,6 +118,33 @@ export function AccountPanel() {
     finally { setPasswordBusy(false); }
   };
 
+  const listed = [...devices].sort((left, right) => Number(right.isCurrent) - Number(left.isCurrent));
+  const row = (device: typeof devices[number]) => (
+    <article className="device-row" key={device.id}>
+      <Laptop size={20} />
+      <div className="device-row__main">
+        {renaming === device.id ? (
+          <form className="inline-form" onSubmit={(event) => saveName(event, device.id)}>
+            <label className="app-field"><span>设备名称</span><input
+              autoFocus maxLength={100} required value={deviceName}
+              onChange={(event) => setDeviceName(event.target.value)}
+            /></label>
+            <button className="button button--primary button--small" type="submit">保存</button>
+            <button className="button button--ghost button--small" type="button" onClick={() => setRenaming(null)}>取消</button>
+          </form>
+        ) : (
+          <><strong>{device.name}{device.isCurrent ? '（当前设备）' : ''}</strong>
+            {device.name !== `${device.browser} · ${device.operatingSystem}` ? <span>{device.browser} · {device.operatingSystem}</span> : null}
+            <small>最近活跃 {formatTime(device.lastActiveAt)}</small></>
+        )}
+      </div>
+      {renaming !== device.id ? <div className="device-row__actions">
+        <button className="icon-button" type="button" aria-label={`重命名：${device.name}`} onClick={() => { setRenaming(device.id); setDeviceName(device.name); }}><Pencil size={16} /></button>
+        {!device.isCurrent ? <button className="button button--danger-ghost button--small" type="button" onClick={() => revoke(device)}>退出设备</button> : null}
+      </div> : null}
+    </article>
+  );
+
   return (
     <Block title="账号与设备">
       <div className="account-status" aria-live="polite">
@@ -136,31 +166,11 @@ export function AccountPanel() {
           <button className="button button--outline button--small" type="button" onClick={logoutOthers} disabled={authMode !== 'authenticated'}>退出其他所有设备</button>
         </div>
         <div className="device-list" aria-busy={loading}>
-          {[...devices].sort((left, right) => Number(right.isCurrent) - Number(left.isCurrent)).map((device) => (
-            <article className="device-row" key={device.id}>
-              <Laptop size={20} />
-              <div className="device-row__main">
-                {renaming === device.id ? (
-                  <form className="inline-form" onSubmit={(event) => saveName(event, device.id)}>
-                    <label className="app-field"><span>设备名称</span><input
-                      autoFocus maxLength={100} required value={deviceName}
-                      onChange={(event) => setDeviceName(event.target.value)}
-                    /></label>
-                    <button className="button button--primary button--small" type="submit">保存</button>
-                    <button className="button button--ghost button--small" type="button" onClick={() => setRenaming(null)}>取消</button>
-                  </form>
-                ) : (
-                  <><strong>{device.name}{device.isCurrent ? '（当前设备）' : ''}</strong>
-                    {device.name !== `${device.browser} · ${device.operatingSystem}` ? <span>{device.browser} · {device.operatingSystem}</span> : null}
-                    <small>最近活跃 {formatTime(device.lastActiveAt)}</small></>
-                )}
-              </div>
-              {renaming !== device.id ? <div className="device-row__actions">
-                <button className="icon-button" type="button" aria-label={`重命名：${device.name}`} onClick={() => { setRenaming(device.id); setDeviceName(device.name); }}><Pencil size={16} /></button>
-                {!device.isCurrent ? <button className="button button--danger-ghost button--small" type="button" onClick={() => revoke(device)}>退出设备</button> : null}
-              </div> : null}
-            </article>
-          ))}
+          {listed.slice(0, SHOWN_DEVICES).map(row)}
+          {listed.length > SHOWN_DEVICES ? <details className="fold device-more">
+            <summary><strong>其余 {listed.length - SHOWN_DEVICES} 台</strong><ChevronDown size={18} aria-hidden="true" /></summary>
+            {listed.slice(SHOWN_DEVICES).map(row)}
+          </details> : null}
           {loading ? <p role="status">正在刷新设备…</p> : null}
         </div>
       </div>

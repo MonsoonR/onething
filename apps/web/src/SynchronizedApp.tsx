@@ -26,6 +26,8 @@ type Editor = { kind: 'task'; item: Task | null } | { kind: 'daily'; item: Daily
 type AfterTimer = { timerId: string; taskId: string; action: 'again' | 'complete' };
 
 const NAV = [['now', '此刻'], ['review', '回顾'], ['settings', '设置']] as const;
+/** How long a deleted task can still be brought back. */
+const UNDO_MS = 6_000;
 const LEFTOVERS_KEY = 'onething-leftovers-dismissed';
 
 function currentRoute(): Route {
@@ -51,13 +53,23 @@ function AppContent() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [afterTimer, setAfterTimer] = useState<AfterTimer | null>(null);
   const [dismissed, setDismissed] = useState(readDismissed);
-  const [toastState, setToastState] = useState<{ message: string; error: boolean } | null>(null);
+  const [toastState, setToastState] = useState<{ message: string; error: boolean; undo?: () => void } | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
   const toast = useCallback((message: string, error = false) => {
     window.clearTimeout(toastTimer.current);
     setToastState({ message, error });
     toastTimer.current = window.setTimeout(() => setToastState(null), error ? 7000 : 2800);
   }, []);
+  /** A task that was deleted a moment ago. It leaves the lists now and the data when it can no longer be undone. */
+  const [removed, setRemoved] = useState<string | null>(null);
+  const removal = useRef<{ commit: () => void } | null>(null);
+  useEffect(() => {
+    const commit = () => { if (document.visibilityState === 'hidden') removal.current?.commit(); };
+    document.addEventListener('visibilitychange', commit);
+    return () => document.removeEventListener('visibilitychange', commit);
+  }, []);
+  /** The order a drag has just set, until the data has it too. */
+  const [dragged, setDragged] = useState<readonly string[] | null>(null);
   const run = useCallback(async (work: () => Promise<unknown>, success?: string) => {
     try {
       await work();
@@ -86,12 +98,13 @@ function AppContent() {
 
   const settings = data.settings as Settings | null;
   const effective = useMemo(() => ({ ...DEFAULT_SETTINGS, ...(settings ?? {}) }) as Settings, [settings]);
-  const dailyTasks = data.dailyTasks as DailyTask[];
-  const tasks = data.tasks as Task[];
+  const dailyTasks = useMemo(() => (data.dailyTasks as DailyTask[]).filter((task) => task.id !== removed), [data.dailyTasks, removed]);
+  const tasks = useMemo(() => (data.tasks as Task[]).filter((task) => task.id !== removed), [data.tasks, removed]);
   const sessions: FocusSession[] = data.focusSessions;
   const today = getDateKey();
   const todayTasks = useMemo(() => dailyTasks.filter((task) => task.date === today)
-    .sort((left, right) => left.sortOrder - right.sortOrder || left.createdAt.localeCompare(right.createdAt)), [dailyTasks, today]);
+    .sort((left, right) => (dragged ? dragged.indexOf(left.id) - dragged.indexOf(right.id) : 0) ||
+      left.sortOrder - right.sortOrder || left.createdAt.localeCompare(right.createdAt)), [dailyTasks, dragged, today]);
   const { timer, pending } = timerState.viewModel;
   const reconciling = timerState.viewModel.reconciliation !== null;
   const soundFailed = useCallback((name: string) => toast(`${name}没能加载，联网后再试`, true), [toast]);
@@ -182,27 +195,50 @@ function AppContent() {
     setEditor(null);
   };
   const removeEdited = () => {
-    if (!editor?.item || !window.confirm(`删除“${editor.item.title}”？`)) return;
-    const { kind, item } = editor;
+    if (!editor?.item) return;
+    const { kind, item: { id } } = editor;
     setEditor(null);
-    void run(() => kind === 'daily' ? queue.deleteDailyTask(item.id) : queue.deleteTask(item.id), '已删除');
+    removal.current?.commit();
+    const settle = (work: () => void) => () => {
+      if (removal.current !== entry) return;
+      removal.current = null;
+      window.clearTimeout(timeout);
+      work();
+    };
+    const entry = { commit: settle(() => {
+      void run(() => kind === 'daily' ? queue.deleteDailyTask(id) : queue.deleteTask(id))
+        .then((deleted) => { if (!deleted) setRemoved((value) => value === id ? null : value); });
+    }) };
+    const timeout = window.setTimeout(entry.commit, UNDO_MS);
+    removal.current = entry;
+    setRemoved(id);
+    window.clearTimeout(toastTimer.current);
+    setToastState({ message: '已删除', error: false, undo: settle(() => { setRemoved(null); setToastState(null); }) });
+    toastTimer.current = window.setTimeout(() => setToastState(null), UNDO_MS);
   };
+  /** Open and finished tasks are listed apart, so a place counts within the list the person sees. */
   const groupOf = (item: DailyTask) => todayTasks.filter((task) =>
     (task.status === 'completed') === (item.status === 'completed'));
-  const moveEdited = (direction: -1 | 1) => {
-    if (editor?.kind !== 'daily') return;
-    // Open and finished tasks are listed apart, so a step goes past the neighbour the person sees.
-    const listed = groupOf(editor.item);
-    const neighbour = listed[listed.findIndex((task) => task.id === editor.item.id) + direction];
-    const from = todayTasks.findIndex((task) => task.id === editor.item.id);
-    if (from < 0 || !neighbour) return;
-    const to = todayTasks.indexOf(neighbour);
-    const ordered = [...todayTasks];
-    ordered.splice(to, 0, ...ordered.splice(from, 1));
-    void run(async () => {
+  const moveTo = async (item: DailyTask, to: number) => {
+    const listed = groupOf(item);
+    const from = listed.findIndex((task) => task.id === item.id);
+    if (from < 0 || to < 0 || to >= listed.length || from === to) return false;
+    listed.splice(to, 0, ...listed.splice(from, 1));
+    const ordered = todayTasks.map((task) => (task.status === 'completed') === (item.status === 'completed') ? listed.shift()! : task);
+    setDragged(ordered.map((task) => task.id));
+    const moved = await run(async () => {
       for (const [index, task] of ordered.entries())
         if (task.sortOrder !== index) await queue.updateDailyTask(task.id, { sortOrder: index });
-    }, direction < 0 ? '已上移' : '已下移');
+    });
+    // The lists read the data a moment after it is written.
+    window.setTimeout(() => setDragged(null), 300);
+    return moved;
+  };
+  const moveEdited = async (direction: -1 | 1) => {
+    if (editor?.kind !== 'daily') return;
+    const { item } = editor;
+    if (await moveTo(item, groupOf(item).findIndex((task) => task.id === item.id) + direction))
+      toast(direction < 0 ? '已上移' : '已下移');
   };
   const endBreak = async (action?: AfterTimer['action']) => {
     if (!timer) return;
@@ -283,6 +319,7 @@ function AppContent() {
       if (saved) toast('记下了，结束后在今天的清单里');
       return saved;
     }}
+    onMove={(task, to) => void moveTo(task, to)}
     onEdit={(item) => setEditor({ kind: 'daily', item })}
     onOpenLibrary={() => setLibraryOpen(true)}
     onCarry={carry}
@@ -311,7 +348,7 @@ function AppContent() {
         addedIds={new Set(todayTasks.flatMap((task) => task.sourceTaskId ? [task.sourceTaskId] : []))}
         onAdd={(task) => void run(() => queue.addToToday(crypto.randomUUID(), { sourceTaskId: task.id, date: today, sortOrder: nextOrder }))}
         onCreate={() => setEditor({ kind: 'task', item: null })}
-        onEdit={(item) => setEditor({ kind: 'task', item })}
+    onEdit={(item) => setEditor({ kind: 'task', item })}
         onArchive={(task) => void run(() => task.archived ? queue.unarchiveTask(task.id) : queue.archiveTask(task.id), task.archived ? '已恢复' : '已归档')}
       />
     </Modal>
@@ -324,10 +361,10 @@ function AppContent() {
         onSave={saveEditor}
         onCancel={() => setEditor(null)}
         onDelete={editor.item ? removeEdited : undefined}
-        onMove={editor.kind === 'daily' && groupOf(editor.item).length > 1 ? moveEdited : undefined}
+        onMove={editor.kind === 'daily' && groupOf(editor.item).length > 1 ? (direction) => void moveEdited(direction) : undefined}
       /> : null}
     </Modal>
-    {toastState ? <div className={toastState.error ? 'toast toast--error' : 'toast'} role={toastState.error ? 'alert' : 'status'}>{toastState.message}</div> : null}
+    {toastState ? <div className={toastState.error ? 'toast toast--error' : 'toast'} role={toastState.error ? 'alert' : 'status'}>{toastState.message}{toastState.undo ? <button type="button" onClick={toastState.undo}>撤销</button> : null}</div> : null}
   </>;
 }
 
