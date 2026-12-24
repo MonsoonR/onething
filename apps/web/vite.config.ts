@@ -26,12 +26,12 @@ export const pwaOptions: Partial<VitePWAOptions> = {
     navigateFallback: 'index.html',
     navigateFallbackDenylist: [/^\/api(?:\/|$)/],
     globPatterns: ['**/*.{html,js,css,svg,png,woff2,webmanifest}'],
-    // The Chinese font is split into about 100 files; keep the ones a page has used.
-    globIgnores: ['**/lxgwwenkai*'],
+    // Each Chinese font is split into about 100 files; keep the ones a page has used.
+    globIgnores: ['**/lxgwwenkai*', '**/noto-*.woff2'],
     runtimeCaching: [{
-      urlPattern: /\/assets\/lxgwwenkai[^/]*\.woff2$/,
+      urlPattern: /\/assets\/(?:lxgwwenkai|noto-)[^/]*\.woff2$/,
       handler: 'CacheFirst',
-      options: { cacheName: 'chinese-font', expiration: { maxEntries: 120 } },
+      options: { cacheName: 'chinese-font', expiration: { maxEntries: 320 } },
     }, {
       urlPattern: /^\/api(?:\/|$)/,
       handler: 'NetworkOnly',
@@ -49,6 +49,14 @@ const apiProxy = process.env.KAOYAN_API_ORIGIN
     }
   : undefined;
 
+/** Every supported browser reads woff2, so the woff copies would only add weight. */
+const woff2Only = {
+  name: 'woff2-only',
+  enforce: 'pre' as const,
+  transform: (code: string, id: string) => id.includes('@fontsource') && id.includes('.css')
+    ? code.replace(/, url\([^)]*\.woff\) format\('woff'\)/g, '') : undefined,
+};
+
 export default defineConfig({
   base: '/',
   build: {
@@ -57,6 +65,6 @@ export default defineConfig({
     // The content security policy allows fonts from this site only, not inline ones.
     assetsInlineLimit: (file) => file.endsWith('.woff2') ? false : undefined,
   },
-  plugins: [react(), VitePWA(pwaOptions)],
+  plugins: [woff2Only, react(), VitePWA(pwaOptions)],
   ...(apiProxy ? { server: { proxy: apiProxy }, preview: { proxy: apiProxy } } : {}),
 });

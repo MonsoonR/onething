@@ -4,6 +4,7 @@ import { DEFAULT_SETTINGS } from '../../model.js';
 import { ConflictCenter } from '../conflicts/ConflictCenter';
 import { AccountPanel } from '../devices/AccountPanel';
 import { PresetPicker } from '../tasks/TaskForm';
+import { FontPicker } from './FontPicker';
 import { playChime, prepareSound, requestNotifications } from '../timer/alerts';
 
 type Editable = Pick<Settings, 'defaultPreset' | 'customFocusMinutes' |
@@ -75,6 +76,7 @@ export function SettingsPage({ settings, conflicts, sync, isAdmin, onInvites, on
       <label className="toggle"><span><strong>桌面通知</strong><small>一事在后台打开时也能提醒你</small></span><input type="checkbox" aria-label="桌面通知" checked={draft.notificationsEnabled} onChange={(event) => void toggleNotifications(event.target.checked)} /></label>
       <div><button className="button button--primary" type="submit" disabled={!settings}>保存设置</button></div>
     </form>
+    <FontPicker onError={onError} />
     <section className="settings-section stack">
       <h2>数据</h2>
       {sync}

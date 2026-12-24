@@ -75,6 +75,12 @@ importers:
       '@fontsource/barlow-semi-condensed':
         specifier: ^5.3.1
         version: 5.3.1
+      '@fontsource/noto-sans-sc':
+        specifier: ^5.3.2
+        version: 5.3.2
+      '@fontsource/noto-serif-sc':
+        specifier: ^5.3.2
+        version: 5.3.2
       '@kaoyan/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -1260,6 +1266,12 @@ packages:
 
   '@fontsource/barlow-semi-condensed@5.3.1':
     resolution: {integrity: sha512-Yhp9eZeIW1jqcDDjxipJgK6PoVu0yk80TJbQQR45NEdJny9A9EanULALvAQoh3IKKk/67HTUDkFVl63QHZh89A==}
+
+  '@fontsource/noto-sans-sc@5.3.2':
+    resolution: {integrity: sha512-xtDKISO6CeW/gY7TlhAl6DGonszf4cxSqUyqeEOev+JjnKyJBVvnGq9ldXCyypcO3np86qI48Y8EYSwQ++sj2w==}
+
+  '@fontsource/noto-serif-sc@5.3.2':
+    resolution: {integrity: sha512-GuZLZldJB/EcFzseWfESEhXlEFzYAArysSylwrrzYSQHnNLSsiSrydyoLRo2FrBJq8VI/BaGZa8TyQzrxVkDwA==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -4719,6 +4731,10 @@ snapshots:
       toad-cache: 3.7.4
 
   '@fontsource/barlow-semi-condensed@5.3.1': {}
+
+  '@fontsource/noto-sans-sc@5.3.2': {}
+
+  '@fontsource/noto-serif-sc@5.3.2': {}
 
   '@humanfs/core@0.19.2':
     dependencies:

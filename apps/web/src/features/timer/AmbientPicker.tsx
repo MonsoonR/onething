@@ -20,7 +20,7 @@ export function AmbientPicker({ choice, onChange }: {
       type="button"
       aria-pressed={choice.kind === kind}
       onClick={() => { prepareSound(); onChange({ ...choice, kind }); }}
-    ><AmbientIcon kind={kind} size={20} />{label}</button>)}</div>
+    ><i><AmbientIcon kind={kind} size={20} /></i>{label}</button>)}</div>
     <input
       type="range" min="0" max="1" step="0.05" aria-label="环境音音量"
       disabled={choice.kind === 'off'}

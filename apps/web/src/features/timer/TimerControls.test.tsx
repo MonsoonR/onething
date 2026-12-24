@@ -141,7 +141,7 @@ describe('timer controls', () => {
     fireEvent.click(submit);
     fireEvent.click(submit);
     expect(onExit).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('button', { name: '取消' }))
+    expect(screen.getByRole('button', { name: '继续这一段' }))
       .toHaveProperty('disabled', true);
     expect(submit).toHaveProperty('disabled', true);
     expect(screen.queryByRole('button', { name: '关闭' })).toBeNull();

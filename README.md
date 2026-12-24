@@ -76,7 +76,7 @@ pnpm exec playwright install chromium
 
 ## 字体
 
-中文使用[霞鹜文楷屏幕阅读版](https://github.com/lxgw/LxgwWenKai-Screen)，时钟数字使用 Barlow Semi Condensed，均以 SIL OFL 1.1 授权，随应用一起托管。
+中文默认使用[霞鹜文楷屏幕阅读版](https://github.com/lxgw/LxgwWenKai-Screen)，可在设置里换成思源宋体、思源黑体或系统字体，选择只影响当前设备。时钟数字使用 Barlow Semi Condensed，均以 SIL OFL 1.1 授权，随应用一起托管。
 
 ## 项目结构
 

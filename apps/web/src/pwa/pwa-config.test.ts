@@ -38,12 +38,14 @@ describe('production PWA policy', () => {
     ).toBe(true);
   });
 
-  it('keeps used parts of the Chinese font without precaching all of it', () => {
+  it('keeps used parts of the Chinese fonts without precaching all of them', () => {
     const rule = pwaOptions.workbox?.runtimeCaching?.find((value) =>
       value.urlPattern instanceof RegExp &&
       value.urlPattern.test('https://example.test/assets/lxgwwenkaigbscreen-subset-4-abc.woff2'));
     expect(rule?.handler).toBe('CacheFirst');
     expect(rule?.urlPattern instanceof RegExp && rule.urlPattern.test('/api/export')).toBe(false);
-    expect(pwaOptions.workbox?.globIgnores).toContain('**/lxgwwenkai*');
+    expect(pwaOptions.workbox?.globIgnores).toEqual(['**/lxgwwenkai*', '**/noto-*.woff2']);
+    expect(rule?.urlPattern instanceof RegExp &&
+      rule.urlPattern.test('/assets/noto-serif-sc-4-500-normal-abc.woff2')).toBe(true);
   });
 });

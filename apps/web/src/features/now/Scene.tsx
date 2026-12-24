@@ -16,5 +16,5 @@ export function Scene({ sound = 'off', still = false }: { sound?: AmbientKind; s
 
 /** Its reflection on the water. */
 export function Glints() {
-  return <div className="glints" aria-hidden="true"><i /><i /><i /><i /></div>;
+  return <div className="glints" aria-hidden="true"><i /><i /></div>;
 }

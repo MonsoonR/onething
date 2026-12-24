@@ -50,8 +50,16 @@ export async function exit(page: Page, reason = '计划调整') {
 
 export async function capture(page: Page, testInfo: TestInfo, name: string) {
   await page.evaluate(() => document.fonts.ready);
-  expect(await page.evaluate(() =>
-    document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  const overflow = (size: string) => page.evaluate((fontSize) => {
+    const root = document.documentElement;
+    root.style.fontSize = fontSize;
+    const wider = root.scrollWidth - root.clientWidth;
+    root.style.fontSize = '';
+    return wider;
+  }, size);
+  expect(await overflow('')).toBeLessThanOrEqual(0);
+  // Readers who double their text size must still get the whole page.
+  expect(await overflow('200%')).toBeLessThanOrEqual(0);
   const path = testInfo.outputPath(`${name}.png`);
   await page.screenshot({ path, fullPage: true, animations: 'disabled' });
   await testInfo.attach(name, { path, contentType: 'image/png' });

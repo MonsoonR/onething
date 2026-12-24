@@ -104,7 +104,7 @@ function AuthScaffold({ children }: { children: ReactNode }) {
       <div className="field__sky">
         <Scene />
         <Brand inverse />
-        <div><p>此刻，只做一事。</p><span className="clock">50:00</span></div>
+        <div className="field__body"><p>此刻，只做一事。</p><span className="clock">50:00</span></div>
       </div>
       <div className="field__actions"><Glints /></div>
     </div></section>

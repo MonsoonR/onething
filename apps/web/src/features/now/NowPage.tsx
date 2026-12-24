@@ -80,14 +80,23 @@ export function NowPage({
         <h1>{title ?? (allDone ? '写下新的一件，或者就到这里' : '写下今天要做的第一件事')}</h1>
         {timer
           ? <div className="clock" role="timer" aria-label={`剩余时间 ${clockText}`}>{clockText}</div>
-          : current ? <div className="clock">{clockOf(focusSeconds[current.timerPreset])}</div> : null}
+          : current ? <>
+            <div className="clock">{clockOf(focusSeconds[current.timerPreset])}</div>
+            <div className="lengths" role="group" aria-label="专注时长">{(Object.keys(PRESETS) as Preset[]).map((preset) => <button
+              key={preset}
+              type="button"
+              aria-pressed={current.timerPreset === preset}
+              aria-label={`${focusSeconds[preset] / 60} 分钟${preset === 'custom' ? '（自定义）' : ''}`}
+              onClick={() => { if (current.timerPreset !== preset) onPreset(current, preset); }}
+            >{focusSeconds[preset] / 60}</button>)}<span>分钟</span></div>
+          </> : null}
       </section>
       </div>
       <section className="field__actions" aria-label="操作">
         <Glints />
         {notice}
         {viewModel.reconciliation ? <TimerIssue model={viewModel.reconciliation} queue={queue} onMessage={onMessage} />
-          : !timer ? current ? <div className="start-row">
+          : !timer ? current ? <div className="dock">
             <DockButton
               main
               icon={<Play size={28} fill="currentColor" />}
@@ -96,13 +105,6 @@ export function NowPage({
               disabled={current.status === 'active' || viewModel.pending}
               onClick={() => { prepareSound(); setPanel(null); onStart(current); }}
             />
-            <div className="lengths" role="group" aria-label="专注时长">{(Object.keys(PRESETS) as Preset[]).map((preset) => <button
-              key={preset}
-              type="button"
-              aria-pressed={current.timerPreset === preset}
-              aria-label={`${focusSeconds[preset] / 60} 分钟${preset === 'custom' ? '（自定义）' : ''}`}
-              onClick={() => { if (current.timerPreset !== preset) onPreset(current, preset); }}
-            >{focusSeconds[preset] / 60}</button>)}<span>分钟</span></div>
           </div> : null
             : resting ? ending ? null : <BreakActions onAgain={onBreakAgain} onDone={onBreakDone} onSkip={onBreakSkip} completed={current?.status === 'completed'} />
               : <>
@@ -111,21 +113,20 @@ export function NowPage({
                   onPause={(reason) => queue.pauseTimer(timer.id, reason)}
                   onResume={() => { prepareSound(); return queue.resumeTimer(timer.id); }}
                   onExit={onExit}
-                >
-                  <DockButton
+                  before={<DockButton
                     icon={<AmbientIcon kind={ambient.kind} size={21} />}
                     label={ambient.kind === 'off' ? '声音' : soundName}
                     aria-label={`声音：${soundName}`}
                     aria-expanded={panel === 'sound'}
                     onClick={() => setPanel(panel === 'sound' ? null : 'sound')}
-                  />
-                  <DockButton
+                  />}
+                  after={<DockButton
                     icon={<PencilLine size={21} />}
                     label="记一笔"
                     aria-expanded={panel === 'note'}
                     onClick={() => setPanel(panel === 'note' ? null : 'note')}
-                  />
-                </TimerControls>
+                  />}
+                />
                 {panel ? <div className="panel" onKeyDown={(event) => { if (event.key === 'Escape') setPanel(null); }}>{panel === 'sound'
                   ? <AmbientPicker choice={ambient} onChange={onAmbient} />
                   : <LineForm autoFocus label="记下别的事" placeholder="想到别的事？先记下来" action="记下" onSubmit={async (text) => {
@@ -176,10 +177,10 @@ function BreakActions({ onAgain, onDone, onSkip, completed }: {
     try { await action(); } finally { setBusy(false); }
   };
   return <>
-    <div className="dock">
+    <div className="dock dock--even">
       {completed ? <DockButton main icon={<SkipForward size={26} />} label="结束休息" disabled={busy} onClick={() => void run(onSkip)} /> : <>
-        <DockButton main icon={<RotateCw size={28} />} label="再来一段" aria-label="没做完，再来一段" disabled={busy} onClick={() => { prepareSound(); void run(onAgain); }} />
         <DockButton icon={<Check size={23} />} label="做完了" aria-label="做完了，换下一件" disabled={busy} onClick={() => void run(onDone)} />
+        <DockButton main icon={<RotateCw size={28} />} label="再来一段" aria-label="没做完，再来一段" disabled={busy} onClick={() => { prepareSound(); void run(onAgain); }} />
         <DockButton icon={<SkipForward size={20} />} label="结束休息" disabled={busy} onClick={() => void run(onSkip)} />
       </>}
     </div>

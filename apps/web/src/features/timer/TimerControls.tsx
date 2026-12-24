@@ -37,14 +37,16 @@ export function TimerControls({
   onPause,
   onResume,
   onExit,
-  children,
+  before,
+  after,
 }: {
   state: TimerViewState;
   onPause: (reason: string) => void | Promise<unknown>;
   onResume: () => void | Promise<unknown>;
   onExit: (reason: string) => void | Promise<unknown>;
-  /** More dock buttons, placed between pause and exit. */
-  children?: ReactNode;
+  /** Dock buttons on either side of the main one, which stays in the middle. */
+  before?: ReactNode;
+  after?: ReactNode;
 }) {
   const [exitOpen, setExitOpen] = useState(false);
   const [selectedReason, setSelectedReason] = useState<string>('临时有事');
@@ -113,6 +115,7 @@ export function TimerControls({
 
   return <>
     <div className="dock">
+      {before}
       {pendingLabel ? <DockButton main disabled icon={<LoaderCircle className="spin" size={28} />} label={pendingLabel} />
         : state === 'paused' ? <DockButton
           main
@@ -128,16 +131,16 @@ export function TimerControls({
             aria-label="暂停计时器"
             onClick={() => void runControl('pausing', () => onPause('手动暂停'))}
           />}
-      {children}
-      <DockButton
-        icon={<LogOut size={21} />}
-        label="提前退出"
-        aria-label="提前退出计时器"
-        disabled={pendingLabel !== undefined}
-        onClick={() => setExitOpen(true)}
-      />
+      {after}
       {pendingLabel && !exitOpen ? <span role="status" className="sr-only">{pendingLabel}</span> : null}
     </div>
+    <button
+      className="button exit"
+      type="button"
+      aria-label="提前退出计时器"
+      disabled={pendingLabel !== undefined}
+      onClick={() => setExitOpen(true)}
+    ><LogOut size={17} />提前退出</button>
     {!exitOpen && error ? <p className="form-error" role="alert">{error}</p> : null}
     <Modal
       open={exitOpen}
@@ -174,10 +177,10 @@ export function TimerControls({
         </label> : null}
         {error ? <p className="form-error" role="alert">{error}</p> : null}
         <div className="form-actions">
-          <button className="button button--ghost" type="button" disabled={busy !== null} onClick={() => setExitOpen(false)}>取消</button>
           <button className="button button--danger" type="submit" disabled={busy !== null}>
             {busy === 'exiting' ? '正在退出…' : '确认退出'}
           </button>
+          <button className="button button--primary" type="button" disabled={busy !== null} onClick={() => setExitOpen(false)}>继续这一段</button>
           {busy === 'exiting' ? <span role="status" className="sr-only">
             正在退出…
           </span> : null}

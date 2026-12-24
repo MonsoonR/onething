@@ -54,7 +54,7 @@ function AppContent() {
   const toast = useCallback((message: string, error = false) => {
     window.clearTimeout(toastTimer.current);
     setToastState({ message, error });
-    toastTimer.current = window.setTimeout(() => setToastState(null), 2800);
+    toastTimer.current = window.setTimeout(() => setToastState(null), error ? 7000 : 2800);
   }, []);
   const run = useCallback(async (work: () => Promise<unknown>, success?: string) => {
     try {

@@ -71,6 +71,11 @@ test('every page works at every size', async ({ browser, page }, testInfo) => {
   await page.getByLabel('环境音音量').fill('0.3');
   expect(await loops()).toBe(2);
   await capture(page, testInfo, '05-focus');
+  const sky = () => page.locator('.field').evaluate((field) => getComputedStyle(field).backgroundColor);
+  const day = await sky();
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect.poll(sky).not.toBe(day);
+  await page.emulateMedia({ colorScheme: 'light' });
   await page.evaluate(() => {
     const notice = document.createElement('div');
     notice.className = 'pwa-notice';
@@ -88,7 +93,7 @@ test('every page works at every size', async ({ browser, page }, testInfo) => {
   await expect.poll(loops).toBe(0);
   await page.getByRole('button', { name: '提前退出计时器' }).click();
   await capture(page, testInfo, '06-exit');
-  await page.getByRole('button', { name: '取消' }).click();
+  await page.getByRole('button', { name: '继续这一段' }).click();
   await exit(page);
 
   await page.getByRole('link', { name: '回顾' }).click();
@@ -102,6 +107,14 @@ test('every page works at every size', async ({ browser, page }, testInfo) => {
   await page.getByLabel('设备名称').fill('测试设备');
   await page.getByRole('button', { name: '保存', exact: true }).click();
   await expect(page.getByText('设备名称已更新。')).toBeVisible();
+  await page.getByText('思源宋体', { exact: true }).click();
+  const loaded = () => page.evaluate(() => [...document.fonts].some((font) =>
+    font.family.includes('Noto Serif SC') && font.status === 'loaded'));
+  await expect.poll(loaded).toBe(true);
+  await page.reload();
+  await expect(page.getByRole('radio', { name: '思源宋体' })).toBeChecked();
+  await expect.poll(loaded).toBe(true);
+  await page.getByText('霞鹜文楷', { exact: true }).click();
   await capture(page, testInfo, '08-settings');
 
   await page.getByRole('button', { name: '邀请管理' }).click();
