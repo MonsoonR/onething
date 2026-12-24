@@ -48,7 +48,6 @@ describe('account and device settings', () => {
       engine: { status: new SyncStatusStore() } as never,
       scheduler: { start: vi.fn(), stop: vi.fn() },
     });
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     const user = userEvent.setup();
     const view = render(<RuntimeProvider runtime={runtime}><AccountPanel /></RuntimeProvider>);
 
@@ -62,8 +61,11 @@ describe('account and device settings', () => {
     await waitFor(() => expect(api.renameDevice).toHaveBeenCalledWith(otherId, 'Study phone'));
 
     await user.click(screen.getByRole('button', { name: '退出设备' }));
+    expect(api.revokeDevice).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: '确认退出' }));
     await waitFor(() => expect(api.revokeDevice).toHaveBeenCalledWith(otherId));
     await user.click(screen.getByRole('button', { name: '退出其他所有设备' }));
+    await user.click(screen.getByRole('button', { name: '全部退出' }));
     await waitFor(() => expect(api.logoutOtherDevices).toHaveBeenCalledTimes(1));
 
     await user.type(screen.getByLabelText('当前密码'), 'current password');

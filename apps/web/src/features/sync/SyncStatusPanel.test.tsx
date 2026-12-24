@@ -7,7 +7,7 @@ import { AppRuntime } from '../../runtime/app-runtime';
 import { RuntimeProvider } from '../../runtime/runtime-context';
 import { SyncStatusStore } from '../../sync/status';
 import { session } from '../../test/fixtures';
-import { MobileSyncNotice, SyncStatusPanel } from './SyncStatusPanel';
+import { SyncNotice, SyncStatusPanel } from './SyncStatusPanel';
 
 describe('synchronization status UI', () => {
   let database: SyncDatabase | null = null;
@@ -72,7 +72,7 @@ describe('synchronization status UI', () => {
     const release = runtime.acquire();
     await runtime.ready();
     const user = userEvent.setup();
-    const view = render(<RuntimeProvider runtime={runtime}><MobileSyncNotice
+    const view = render(<RuntimeProvider runtime={runtime}><SyncNotice
       rejectedCount={0} conflictCount={0} onViewIssues={onViewIssues}
     /></RuntimeProvider>);
 
@@ -87,14 +87,14 @@ describe('synchronization status UI', () => {
     expect(manualSync).toHaveBeenCalledTimes(1);
 
     status.update({ phase: 'synced' });
-    view.rerender(<RuntimeProvider runtime={runtime}><MobileSyncNotice
+    view.rerender(<RuntimeProvider runtime={runtime}><SyncNotice
       rejectedCount={0} conflictCount={2} onViewIssues={onViewIssues}
     /></RuntimeProvider>);
     await waitFor(() => expect(screen.getByText('有记录需要确认')).toBeTruthy());
     await user.click(screen.getByRole('button', { name: '查看' }));
     expect(onViewIssues).toHaveBeenCalledTimes(1);
 
-    view.rerender(<RuntimeProvider runtime={runtime}><MobileSyncNotice
+    view.rerender(<RuntimeProvider runtime={runtime}><SyncNotice
       rejectedCount={1} conflictCount={0} onViewIssues={onViewIssues}
     /></RuntimeProvider>);
     await waitFor(() => expect(screen.getByText('同步暂时失败')).toBeTruthy());

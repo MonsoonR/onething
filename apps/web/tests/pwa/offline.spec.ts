@@ -13,17 +13,17 @@ test('production PWA reopens offline from IndexedDB without caching API data', a
   const login = await loginResponse;
   expect(login.status(), await login.text()).toBe(200);
   expect(login.headers()['cache-control']).toBe('no-store');
-  await expect(page.getByRole('heading', { name: '专注此刻' })).toBeVisible();
+  await expect(page.locator('.now')).toBeVisible();
 
   const exported = await page.request.get('/api/export');
   expect(exported.status()).toBe(200);
   expect(exported.headers()['cache-control']).toBe('no-store');
   expect(exported.headers()['content-disposition']).toContain('attachment;');
 
-  await page.locator('.sidebar').getByRole('button', { name: '任务库', exact: true }).click();
+  await page.getByRole('button', { name: '从任务库添加' }).click();
   await page.getByRole('button', { name: '新建长期任务' }).click();
   await page.getByLabel('任务名称').fill('PWA 离线副本');
-  await page.getByLabel('科目').selectOption('math');
+  await page.getByLabel('科目').fill('数学');
   await page.getByLabel('预计番茄数').fill('2');
   await page.getByRole('button', { name: '保存任务' }).click();
   await expect(page.getByText('PWA 离线副本')).toBeVisible();
@@ -32,6 +32,10 @@ test('production PWA reopens offline from IndexedDB without caching API data', a
   if (!await page.evaluate(() => Boolean(navigator.serviceWorker.controller)))
     await page.reload({ waitUntil: 'domcontentloaded' });
   await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(page.locator('.now')).toBeVisible();
+  await expect.poll(() => page.evaluate(async () =>
+    (await (await caches.open('chinese-font')).keys()).length)).toBeGreaterThan(0);
 
   const cachedUrls = await page.evaluate(async () => {
     const urls: string[] = [];
@@ -48,13 +52,15 @@ test('production PWA reopens offline from IndexedDB without caching API data', a
   await page.close();
   page = await context.newPage();
   await page.goto('/', { waitUntil: 'domcontentloaded' });
-  await expect(page.getByRole('heading', { name: '专注此刻' })).toBeVisible();
-  await page.locator('.sidebar').getByRole('button', { name: '任务库', exact: true }).click();
+  await expect(page.locator('.now')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => [...document.fonts].some((font) =>
+    font.family.includes('LXGW WenKai') && font.status === 'loaded'))).toBe(true);
+  await page.getByRole('button', { name: '从任务库添加' }).click();
   await expect(page.getByText('PWA 离线副本')).toBeVisible();
 
   await page.getByRole('button', { name: '新建长期任务' }).click();
   await page.getByLabel('任务名称').fill('PWA 待同步操作');
-  await page.getByLabel('科目').selectOption('english');
+  await page.getByLabel('科目').fill('英语');
   await page.getByLabel('预计番茄数').fill('1');
   await page.getByRole('button', { name: '保存任务' }).click();
   const pendingBefore = await countPending(page);
@@ -62,11 +68,21 @@ test('production PWA reopens offline from IndexedDB without caching API data', a
   await page.reload({ waitUntil: 'domcontentloaded' });
   expect(await countPending(page)).toBe(pendingBefore);
 
+  // Every recorded sound is there without a network.
+  const sounds = await page.evaluate(async () => {
+    const files: string[] = [];
+    for (const name of await caches.keys())
+      for (const request of await (await caches.open(name)).keys())
+        if (new URL(request.url).pathname.endsWith('.mp3')) files.push(request.url);
+    return Promise.all(files.map(async (file) => (await (await fetch(file)).arrayBuffer()).byteLength > 50_000));
+  });
+  expect(sounds).toEqual(Array(6).fill(true));
   await context.setOffline(false);
   await expect.poll(async () => {
     await page.reload({ waitUntil: 'domcontentloaded' });
     return countPending(page);
   }, { timeout: 30_000 }).toBe(0);
+  await page.getByRole('button', { name: '从任务库添加' }).click();
   await expect(page.getByText('PWA 待同步操作')).toBeVisible();
   await context.close();
 });

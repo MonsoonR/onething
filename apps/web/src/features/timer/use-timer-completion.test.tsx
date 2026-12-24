@@ -12,7 +12,9 @@ import { createSyncDatabase, type SyncDatabase } from '../../db/database';
 import type { TimerStateSnapshot } from './use-timer-state';
 import { OfflineOperationQueue } from '../../sync/queue';
 import { NOW, USER_A, activeTimer, dailyTask } from '../../test/fixtures';
-import { TimerPage } from './TimerPage';
+import { TimerControls } from './TimerControls';
+import { TimerIssue } from './TimerIssue';
+import { useTimerCompletion } from './use-timer-completion';
 
 function snapshot(
   timer: ReturnType<typeof activeTimer>,
@@ -40,7 +42,21 @@ function snapshot(
   };
 }
 
-describe('timer page', () => {
+function TimerHarness({ timerState, queue, onFinished }: {
+  timerState: TimerStateSnapshot;
+  queue: OfflineOperationQueue;
+  onFinished?: (phase: string, timerId: string) => void;
+}) {
+  useTimerCompletion(timerState, queue, () => undefined, onFinished);
+  const { timer, reconciliation } = timerState.viewModel;
+  if (reconciliation)
+    return <TimerIssue model={reconciliation} queue={queue} onMessage={() => undefined} />;
+  return timer ? <TimerControls
+    state={timer.status} onPause={vi.fn()} onResume={vi.fn()} onExit={vi.fn()}
+  /> : null;
+}
+
+describe('timer completion', () => {
   let database: SyncDatabase;
   let queue: OfflineOperationQueue;
   beforeEach(async () => {
@@ -61,7 +77,7 @@ describe('timer page', () => {
       serverTime: NOW, receivedAt: NOW, clockOffsetMs: 0,
       clockUncertaintyMs: 0, pendingOperationIds: [],
     });
-    render(<StrictMode><TimerPage
+    render(<StrictMode><TimerHarness
       timerState={{
         ...snapshot(timer),
         clock: {
@@ -69,19 +85,11 @@ describe('timer page', () => {
           nowMs: Date.parse('2026-07-13T04:30:00.000Z'),
         },
       }}
-      task={dailyTask()}
       queue={queue}
-      onBack={vi.fn()}
-      onStartPhase={vi.fn()}
-      onConfirmTask={vi.fn()}
-      onTimerSwitch={vi.fn()}
-      onManualSync={vi.fn()}
-      onMessage={vi.fn()}
     /></StrictMode>);
     await waitFor(async () => expect((await database.operations.toArray()).filter(
       (row) => row.operation.operationType === 'timerComplete',
     )).toHaveLength(1));
-    expect(screen.getByLabelText('剩余时间 00:00')).toBeTruthy();
   });
 
   it('does not complete a confirmed timer before a high-uncertainty boundary', async () => {
@@ -92,7 +100,7 @@ describe('timer page', () => {
       serverTime: NOW, receivedAt: NOW, clockOffsetMs: 0,
       clockUncertaintyMs: 5_000, pendingOperationIds: [],
     });
-    render(<TimerPage
+    render(<TimerHarness
       timerState={{
         ...snapshot(timer),
         clock: {
@@ -102,14 +110,7 @@ describe('timer page', () => {
           reliable: false,
         },
       }}
-      task={dailyTask()}
       queue={queue}
-      onBack={vi.fn()}
-      onStartPhase={vi.fn()}
-      onConfirmTask={vi.fn()}
-      onTimerSwitch={vi.fn()}
-      onManualSync={vi.fn()}
-      onMessage={vi.fn()}
     />);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(await database.operations.count()).toBe(0);
@@ -134,17 +135,10 @@ describe('timer page', () => {
     };
     const props = {
       timerState,
-      task: dailyTask(),
       queue,
-      onBack: vi.fn(),
-      onStartPhase: vi.fn(),
-      onConfirmTask: vi.fn(),
-      onTimerSwitch: vi.fn(),
-      onManualSync: vi.fn(),
-      onMessage: vi.fn(),
     };
-    const { rerender } = render(<StrictMode><TimerPage {...props} /></StrictMode>);
-    rerender(<StrictMode><TimerPage {...props} /></StrictMode>);
+    const { rerender } = render(<StrictMode><TimerHarness {...props} /></StrictMode>);
+    rerender(<StrictMode><TimerHarness {...props} /></StrictMode>);
     await waitFor(async () => expect((await database.operations.toArray()).filter(
       (row) => row.operation.operationType === 'timerComplete',
     )).toHaveLength(1));
@@ -178,11 +172,9 @@ describe('timer page', () => {
       },
     };
     const props = {
-      task: dailyTask(), queue, onBack: vi.fn(), onStartPhase: vi.fn(),
-      onConfirmTask: vi.fn(), onTimerSwitch: vi.fn(), onManualSync: vi.fn(),
-      onMessage: vi.fn(),
+      queue,
     };
-    const { rerender } = render(<TimerPage
+    const { rerender } = render(<TimerHarness
       {...props}
       timerState={{
         ...baseState,
@@ -206,7 +198,7 @@ describe('timer page', () => {
     await waitFor(async () => expect(await database.operations.get(
       rejected.sequence ?? 0,
     )).toBeUndefined());
-    rerender(<TimerPage {...props} timerState={baseState} />);
+    rerender(<TimerHarness {...props} timerState={baseState} />);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect((await database.operations.toArray()).filter(
       (row) => row.operation.operationType === 'timerComplete',
@@ -254,16 +246,9 @@ describe('timer page', () => {
         },
       },
     };
-    render(<TimerPage
+    render(<TimerHarness
       timerState={timerState}
-      task={dailyTask()}
       queue={queue}
-      onBack={vi.fn()}
-      onStartPhase={vi.fn()}
-      onConfirmTask={vi.fn()}
-      onTimerSwitch={vi.fn()}
-      onManualSync={vi.fn()}
-      onMessage={vi.fn()}
     />);
 
     fireEvent.click(screen.getByRole('button', { name: '重新尝试暂停' }));
@@ -304,7 +289,7 @@ describe('timer page', () => {
     });
     const timer = (await database.timerCache.get(USER_A))?.projectedTimer;
     if (!timer) throw new Error('Expected a provisional timer projection');
-    render(<StrictMode><TimerPage
+    render(<StrictMode><TimerHarness
       timerState={{
         ...snapshot(activeTimer()),
         viewModel: {
@@ -322,14 +307,7 @@ describe('timer page', () => {
           reliable: false,
         },
       }}
-      task={dailyTask()}
       queue={queue}
-      onBack={vi.fn()}
-      onStartPhase={vi.fn()}
-      onConfirmTask={vi.fn()}
-      onTimerSwitch={vi.fn()}
-      onManualSync={vi.fn()}
-      onMessage={vi.fn()}
     /></StrictMode>);
     await waitFor(async () => expect((await database.operations.toArray()).filter(
       (row) => row.operation.operationType === 'timerComplete',
@@ -342,16 +320,9 @@ describe('timer page', () => {
       status: 'paused' as const,
       pausedAt: '2026-07-13T04:10:00.000Z',
     };
-    render(<TimerPage
+    render(<TimerHarness
       timerState={snapshot(timer, 'paused')}
-      task={dailyTask()}
       queue={queue}
-      onBack={vi.fn()}
-      onStartPhase={vi.fn()}
-      onConfirmTask={vi.fn()}
-      onTimerSwitch={vi.fn()}
-      onManualSync={vi.fn()}
-      onMessage={vi.fn()}
     />);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(await database.operations.count()).toBe(0);
@@ -360,16 +331,9 @@ describe('timer page', () => {
 
   it('does not create a focusSession in the client database', async () => {
     const timer = activeTimer();
-    render(<TimerPage
+    render(<TimerHarness
       timerState={{ ...snapshot(timer), remainingMs: 1_000, clockText: '00:01' }}
-      task={dailyTask()}
       queue={queue}
-      onBack={vi.fn()}
-      onStartPhase={vi.fn()}
-      onConfirmTask={vi.fn()}
-      onTimerSwitch={vi.fn()}
-      onManualSync={vi.fn()}
-      onMessage={vi.fn()}
     />);
     expect((await database.operations.toArray()).some(
       (row) => row.entityType === 'focusSession',
@@ -377,7 +341,7 @@ describe('timer page', () => {
   });
 
   it('shows reconciliation when a stale control has no server timer', () => {
-    render(<TimerPage
+    render(<TimerHarness
       timerState={{
         ...snapshot(activeTimer()),
         viewModel: {
@@ -394,16 +358,29 @@ describe('timer page', () => {
         remainingMs: 0,
         clockText: '00:00',
       }}
-      task={dailyTask()}
       queue={queue}
-      onBack={vi.fn()}
-      onStartPhase={vi.fn()}
-      onConfirmTask={vi.fn()}
-      onTimerSwitch={vi.fn()}
-      onManualSync={vi.fn()}
-      onMessage={vi.fn()}
     />);
     expect(screen.getByText('这个计时已经结束。')).toBeTruthy();
-    expect(screen.queryByText('计时器已结束')).toBeNull();
+  });
+
+  it('announces a fresh finish once and stays quiet about an old one', async () => {
+    const target = Date.parse('2026-07-13T04:25:00.000Z');
+    const timer = activeTimer({ targetEndAt: new Date(target).toISOString() });
+    await database.timerCache.put({
+      userId: USER_A, serverTimer: timer, projectedTimer: timer,
+      serverTime: NOW, receivedAt: NOW, clockOffsetMs: 0,
+      clockUncertaintyMs: 0, pendingOperationIds: [],
+    });
+    const at = (nowMs: number) => ({
+      ...snapshot(timer), clock: { ...snapshot(timer).clock, nowMs },
+    });
+    const fresh = vi.fn();
+    const view = render(<TimerHarness timerState={at(target)} queue={queue} onFinished={fresh} />);
+    view.rerender(<TimerHarness timerState={at(target + 1_000)} queue={queue} onFinished={fresh} />);
+    expect(fresh.mock.calls).toEqual([['focus', timer.id]]);
+    const old = vi.fn();
+    render(<TimerHarness timerState={at(target + 3_600_000)} queue={queue} onFinished={old} />);
+    expect(old).not.toHaveBeenCalled();
+    await waitFor(async () => expect(await database.operations.count()).toBe(1));
   });
 });

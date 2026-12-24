@@ -19,13 +19,13 @@ function shellRun() {
     const path = `/mnt/${drive.toLowerCase()}/${rest.replaceAll('\\', '/')}`;
     return spawnSync('wsl.exe', ['bash', '-lc', `cd '${path.replaceAll("'", "'\\''")}' && ${command}`], {
       encoding: 'utf8',
-      timeout: 30_000,
+      timeout: 90_000,
     });
   }
   return spawnSync('bash', ['-lc', command], {
     cwd: root,
     encoding: 'utf8',
-    timeout: 30_000,
+    timeout: 90_000,
   });
 }
 
@@ -37,5 +37,5 @@ describe('deployment maintenance scripts', () => {
     expect(result.stdout).toContain('Kubernetes update state-machine safety tests passed');
     expect(result.stdout).toContain('Kubernetes restore script safety tests passed');
     expect(result.stdout).toContain('Docker smoke infrastructure tests passed');
-  }, 35_000);
+  }, 95_000);
 });

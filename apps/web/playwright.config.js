@@ -30,7 +30,7 @@ export default defineConfig({
     },
     {
       name: 'tablet-chromium-820',
-      testMatch: /(?:page-coverage|permissions-responsive)\.spec\.ts/,
+      testMatch: /pages\.spec\.ts/,
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 820, height: 1180 },
@@ -40,7 +40,7 @@ export default defineConfig({
     },
     {
       name: 'mobile-chromium-390',
-      testMatch: /(?:page-coverage|permissions-responsive|release-candidate)\.spec\.ts/,
+      testMatch: /pages\.spec\.ts/,
       use: {
         ...devices['Pixel 5'],
         viewport: { width: 390, height: 844 },

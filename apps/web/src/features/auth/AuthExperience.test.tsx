@@ -49,9 +49,8 @@ describe('authentication experience', () => {
     const { runtime } = setup();
     const view = render(<RuntimeProvider runtime={runtime}><AuthExperience><p>应用内容</p></AuthExperience></RuntimeProvider>);
     await screen.findByLabelText('用户名');
-    const logo = document.querySelector<HTMLImageElement>('.login-art .brand__mark');
-    expect(logo?.getAttribute('src')).toBe('/logo.svg');
-    expect(screen.getByText('一事')).toBeTruthy();
+    const logo = document.querySelector('.login-art .brand');
+    expect(logo?.getAttribute('aria-label')).toBe('一事');
     expect(screen.getByText('此刻，只做一事。')).toBeTruthy();
     expect(document.body.textContent).not.toContain('考研番茄钟');
     expect(document.body.textContent).not.toContain('FOCUS · REST · RETURN');
@@ -95,9 +94,7 @@ describe('authentication experience', () => {
     const { runtime, api, resumeAfterAuthentication } = setup();
     const user = userEvent.setup();
     const view = render(<RuntimeProvider runtime={runtime}><AuthExperience><p>应用内容</p></AuthExperience></RuntimeProvider>);
-    expect(await screen.findByRole('heading', {
-      name: /^用一枚邀请，\s*开启备考节奏。$/,
-    })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: '创建账号' })).toBeTruthy();
     expect(document.body.textContent).not.toContain(token);
     await user.type(screen.getByLabelText('用户名'), 'new-user');
     await user.type(screen.getByLabelText(/^密码/), 'secure password 123');
@@ -123,9 +120,7 @@ describe('authentication experience', () => {
     await user.click(await screen.findByRole('button', { name: '使用邀请码注册' }));
     await user.type(screen.getByLabelText('邀请链接或邀请码'), `https://example.test/#/invite/${token}`);
     await user.click(screen.getByRole('button', { name: '继续注册' }));
-    expect(await screen.findByRole('heading', {
-      name: /^用一枚邀请，\s*开启备考节奏。$/,
-    })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: '创建账号' })).toBeTruthy();
     expect(document.body.textContent).not.toContain(token);
     view.unmount();
     await runtime.closed();

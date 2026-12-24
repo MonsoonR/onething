@@ -1,15 +1,12 @@
-import { Pause, Play, Square } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Check, LoaderCircle, LogOut, Pause, Play } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Modal } from '../../components.jsx';
+import { DockButton, SPACE } from './DockButton';
 import type { TimerViewState } from './timer-view-model';
 
-const EXIT_REASONS = [
-  '临时有事',
-  '注意力分散',
-  '任务已完成',
-  '计划调整',
-  '其他',
-] as const;
+const DONE = '任务已完成';
+const OTHER = '其他';
+const EXIT_REASONS = [DONE, '临时有事', '注意力分散', '计划调整', OTHER] as const;
 
 const PENDING_LABELS: Partial<Record<TimerViewState, string>> = {
   starting: '正在开始…',
@@ -36,14 +33,19 @@ export function TimerControls({
   onPause,
   onResume,
   onExit,
+  before,
+  after,
 }: {
   state: TimerViewState;
   onPause: (reason: string) => void | Promise<unknown>;
   onResume: () => void | Promise<unknown>;
   onExit: (reason: string) => void | Promise<unknown>;
+  /** Dock buttons on either side of the main one, which stays in the middle. */
+  before?: ReactNode;
+  after?: ReactNode;
 }) {
   const [exitOpen, setExitOpen] = useState(false);
-  const [selectedReason, setSelectedReason] = useState<string>('临时有事');
+  const [other, setOther] = useState(false);
   const [customReason, setCustomReason] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState<LocalBusyState | null>(null);
@@ -87,109 +89,85 @@ export function TimerControls({
 
   const pendingLabel = PENDING_LABELS[state] ??
     (busy ? LOCAL_BUSY_LABELS[busy] : undefined);
-  const submitExit = async (event: React.FormEvent) => {
+  const exitWith = (reason: string) => runControl('exiting', async () => {
+    await onExit(reason);
+    setExitOpen(false);
+  });
+  const submitOther = (event: React.FormEvent) => {
     event.preventDefault();
-    if (busyRef.current) return;
-    const reason = selectedReason === '其他'
-      ? customReason.trim()
-      : selectedReason;
+    const reason = customReason.trim();
     if (!reason) {
       setError('请填写退出原因');
       return;
     }
-    if (reason.length > 500) {
-      setError('退出原因不能超过 500 个字符');
-      return;
-    }
-    await runControl('exiting', async () => {
-      await onExit(reason);
-      setExitOpen(false);
-    });
+    void exitWith(reason);
   };
 
-  if (pendingLabel && !exitOpen) {
-    return <div className="focus-actions">
-      <button className="button button--primary button--large" type="button" disabled>
-        {pendingLabel}
-      </button>
-      <span role="status" className="sr-only">{pendingLabel}</span>
-    </div>;
-  }
-
   return <>
-    <div className="focus-actions">
-      {state === 'running' ? <button
-        className="button button--outline button--large"
-        type="button"
-        aria-label="暂停计时器"
-        disabled={busy !== null}
-        onClick={() => void runControl(
-          'pausing', () => onPause('手动暂停'),
-        )}
-      ><Pause size={18} />暂停</button> : null}
-      {state === 'paused' ? <button
-        className="button button--primary button--large"
-        type="button"
-        aria-label="继续计时器"
-        disabled={busy !== null}
-        onClick={() => void runControl('resuming', onResume)}
-      ><Play size={18} />继续</button> : null}
-      {(state === 'running' || state === 'paused') ? <button
-        className="button button--danger-ghost button--large"
-        type="button"
-        aria-label="提前退出计时器"
-        disabled={busy !== null}
-        onClick={() => setExitOpen(true)}
-      ><Square size={17} />提前退出</button> : null}
-      {busy ? <span role="status" className="sr-only">
-        {LOCAL_BUSY_LABELS[busy]}
-      </span> : null}
+    <div className="dock">
+      {before}
+      {pendingLabel ? <DockButton main disabled icon={<LoaderCircle className="spin" size={22} />} label={pendingLabel} />
+        : state === 'paused' ? <DockButton
+          main
+          icon={<Play size={22} fill="currentColor" />}
+          label="继续"
+          aria-label="继续计时器"
+          {...SPACE}
+          onClick={() => void runControl('resuming', onResume)}
+        />
+          : <DockButton
+            main
+            icon={<Pause size={22} fill="currentColor" />}
+            label="暂停"
+            aria-label="暂停计时器"
+            {...SPACE}
+            onClick={() => void runControl('pausing', () => onPause('手动暂停'))}
+          />}
+      {after}
+      {pendingLabel && !exitOpen ? <span role="status" className="sr-only">{pendingLabel}</span> : null}
     </div>
+    <button
+      className="button exit"
+      type="button"
+      aria-label="提前退出计时器"
+      disabled={pendingLabel !== undefined}
+      onClick={() => { setOther(false); setError(''); setExitOpen(true); }}
+    ><LogOut size={17} />提前退出</button>
     {!exitOpen && error ? <p className="form-error" role="alert">{error}</p> : null}
     <Modal
       open={exitOpen}
-      title="提前退出"
+      title="提前退出，因为…"
       dismissible={busy === null}
       onClose={() => { if (!busyRef.current) setExitOpen(false); }}
     >
-      <form onSubmit={submitExit}>
-        <p className="dialog-copy">选择退出原因，退出后会保留这次专注记录。</p>
-        <div className="reason-list">
-          {EXIT_REASONS.map((reason) => <label
-            className={selectedReason === reason ? 'reason reason--selected' : 'reason'}
+      <div className="stack stack--tight">
+        <div className="reason-list" role="group" aria-label="退出原因">
+          {EXIT_REASONS.map((reason) => <button
+            className={reason === DONE ? 'reason reason--done' : 'reason'}
+            type="button"
             key={reason}
-          >
-            <input
-              type="radio"
-              name="exit-reason"
-              value={reason}
-              checked={selectedReason === reason}
-              disabled={busy !== null}
-              onChange={() => { setSelectedReason(reason); setError(''); }}
-            />
-            {reason}
-          </label>)}
-        </div>
-        {selectedReason === '其他' ? <label className="field field--full">
-          <span>自定义退出原因</span>
-          <input
-            value={customReason}
-            maxLength={500}
             disabled={busy !== null}
-            onChange={(event) => { setCustomReason(event.target.value); setError(''); }}
-          />
-        </label> : null}
-        {error ? <p className="form-error" role="alert">{error}</p> : null}
-        <div className="form-actions">
-          <button className="button button--ghost" type="button" disabled={busy !== null} onClick={() => setExitOpen(false)}>取消</button>
-          <button className="button button--danger" type="submit" disabled={busy !== null}>
-            {busy === 'exiting' ? '正在退出…' : '确认退出'}
-          </button>
-          {busy === 'exiting' ? <span role="status" className="sr-only">
-            正在退出…
-          </span> : null}
+            aria-expanded={reason === OTHER ? other : undefined}
+            onClick={() => { if (reason === OTHER) { setOther(true); setError(''); } else void exitWith(reason); }}
+          >{reason === DONE ? <Check size={20} aria-hidden="true" /> : null}{reason}</button>)}
         </div>
-      </form>
+        {other ? <form onSubmit={submitOther}>
+          <label className="app-field">
+            <span>自定义退出原因</span>
+            <input
+              autoFocus
+              value={customReason}
+              maxLength={500}
+              disabled={busy !== null}
+              onChange={(event) => { setCustomReason(event.target.value); setError(''); }}
+            />
+          </label>
+          <button className="button button--danger" type="submit" disabled={busy !== null}>确认退出</button>
+        </form> : null}
+        {error ? <p className="form-error" role="alert">{error}</p> : null}
+        <button className="button button--primary button--wide" type="button" disabled={busy !== null} onClick={() => setExitOpen(false)}>继续这一段</button>
+        {busy === 'exiting' ? <span role="status" className="sr-only">正在退出…</span> : null}
+      </div>
     </Modal>
   </>;
 }

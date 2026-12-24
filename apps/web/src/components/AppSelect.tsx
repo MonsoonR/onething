@@ -71,7 +71,7 @@ export function AppSelect<T extends string | number>({
     }
   };
 
-  return <div ref={rootRef} className={['field', 'app-select', className].filter(Boolean).join(' ')}>
+  return <div ref={rootRef} className={['app-field', 'app-select', className].filter(Boolean).join(' ')}>
     <span id={labelId} className={labelClassName}>{label}</span>
     <button
       className="app-select__trigger"

@@ -361,7 +361,9 @@ export function createTimerService(deps: TimerDependencies) {
           throw new TimerError('DAILY_TASK_NOT_AVAILABLE');
         if (daily.version !== input.dailyTaskVersion)
           throw new StaleVersionError(daily.version);
-        if (daily.status !== 'pending')
+        // A break never changes the task, so it may follow a task that has
+        // reached its target or was already completed.
+        if (input.phase === 'focus' && daily.status !== 'pending')
           throw new TimerError('INVALID_DAILY_TASK_STATE');
         if (input.phase === 'focus') {
           const updated = deps.sqlite.prepare(`UPDATE daily_tasks SET status='active',

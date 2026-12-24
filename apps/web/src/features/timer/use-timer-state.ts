@@ -118,7 +118,10 @@ export function useTimerState(
       clock,
       clockLabel: provisional ? '正在保存 · 时间为暂时显示' : calibrationLabel(clock),
       remainingMs,
-      clockText: formatTimerClock(remainingMs),
+      // The estimated server clock can lag a little, so never show more than was planned.
+      clockText: formatTimerClock(Math.min(
+        remainingMs, (viewModel.timer?.plannedSeconds ?? 0) * 1_000,
+      )),
     };
   }, [loaded, localNowMs, source]);
 }

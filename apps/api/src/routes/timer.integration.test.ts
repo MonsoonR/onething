@@ -234,6 +234,12 @@ describe('timer HTTP API', () => {
     expect(connection.sqlite.prepare('SELECT status,pomodoro_completed,completed_at FROM daily_tasks WHERE id=?').get(dailyId)).toEqual({ status: 'awaiting_confirmation', pomodoro_completed: 2, completed_at: null });
   });
 
+  it.each(['awaiting_confirmation', 'completed'])('starts a break after a task is %s', async (status) => {
+    connection.sqlite.prepare('UPDATE daily_tasks SET status=?,completed_at=? WHERE id=?').run(status, status === 'completed' ? now : null, dailyId);
+    expect((await start('short_break')).json()).toMatchObject({ outcome: 'started', timer: { phase: 'short_break' } });
+    expect(connection.sqlite.prepare('SELECT status,version FROM daily_tasks WHERE id=?').get(dailyId)).toEqual({ status, version: 1 });
+  });
+
   it('completes break without modifying the daily task', async () => {
     await start('long_break');
     now += 60_000;

@@ -82,8 +82,8 @@ describe('timer controls', () => {
       onExit={onExit}
     />);
     await user.click(screen.getByRole('button', { name: '提前退出计时器' }));
-    expect(screen.getByRole('dialog', { name: '提前退出' })).toBeTruthy();
-    await user.click(screen.getByRole('radio', { name: '其他' }));
+    expect(screen.getByRole('dialog', { name: '提前退出，因为…' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: '其他' }));
     await user.type(screen.getByLabelText('自定义退出原因'), '接听重要电话');
     await user.click(screen.getByRole('button', { name: '确认退出' }));
     expect(onExit).toHaveBeenCalledWith('接听重要电话');
@@ -137,11 +137,11 @@ describe('timer controls', () => {
       onExit={onExit}
     />);
     fireEvent.click(screen.getByRole('button', { name: '提前退出计时器' }));
-    const submit = screen.getByRole('button', { name: '确认退出' });
+    const submit = screen.getByRole('button', { name: '临时有事' });
     fireEvent.click(submit);
     fireEvent.click(submit);
     expect(onExit).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('button', { name: '取消' }))
+    expect(screen.getByRole('button', { name: '继续这一段' }))
       .toHaveProperty('disabled', true);
     expect(submit).toHaveProperty('disabled', true);
     expect(screen.queryByRole('button', { name: '关闭' })).toBeNull();
@@ -149,12 +149,12 @@ describe('timer controls', () => {
     const backdrop = document.querySelector('.modal-backdrop');
     if (!backdrop) throw new Error('Expected the exit dialog backdrop');
     fireEvent.mouseDown(backdrop);
-    expect(screen.getByRole('dialog', { name: '提前退出' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: '提前退出，因为…' })).toBeTruthy();
     await act(async () => pending.reject(new Error('网络暂时不可用')));
     expect((await screen.findByRole('alert')).textContent)
       .toContain('计时操作暂时无法完成，请重试。');
-    expect(screen.getByRole('dialog', { name: '提前退出' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: '确认退出' }))
+    expect(screen.getByRole('dialog', { name: '提前退出，因为…' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '临时有事' }))
       .toHaveProperty('disabled', false);
   });
 
@@ -168,13 +168,14 @@ describe('timer controls', () => {
       onExit={onExit}
     />);
     fireEvent.click(screen.getByRole('button', { name: '提前退出计时器' }));
-    const submit = screen.getByRole('button', { name: '确认退出' });
+    const submit = screen.getByRole('button', { name: '临时有事' });
     fireEvent.click(submit);
     fireEvent.click(submit);
     expect(onExit).toHaveBeenCalledTimes(1);
+    expect(onExit).toHaveBeenCalledWith('临时有事');
     await act(async () => pending.resolve());
     await waitFor(() => expect(
-      screen.queryByRole('dialog', { name: '提前退出' }),
+      screen.queryByRole('dialog', { name: '提前退出，因为…' }),
     ).toBeNull());
   });
 });
