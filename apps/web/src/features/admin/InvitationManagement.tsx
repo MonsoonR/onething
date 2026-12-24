@@ -78,8 +78,8 @@ export function InvitationManagement() {
   };
 
   return <main className="page">
-    <header className="page-header"><h1>邀请管理</h1><p>为新用户创建一次性注册链接。</p></header>
-    <Block title="创建邀请" note="链接成功使用一次后会立即失效。">
+    <header className="page-header"><h1>邀请管理</h1></header>
+    <Block title="创建邀请" note="每个链接只能用一次">
       <div className="card">
         <div className="invite-create__controls">
           <AppSelect label="有效期" value={expiresInHours} onChange={setExpiresInHours} options={EXPIRY_OPTIONS} />

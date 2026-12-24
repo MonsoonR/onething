@@ -15,7 +15,6 @@ export function Library({ tasks, addedIds, onAdd, onCreate, onEdit, onArchive }:
   const archivedCount = tasks.filter((task) => task.archived).length;
   const visible = tasks.filter((task) => task.archived === showArchived);
   return <div className="stack library">
-    <p className="muted">常做的事放在这里，每天一点就能加入清单。</p>
     {visible.length ? <ul>{visible.map((task) => <li key={task.id} className="library__row">
       <div><strong>{task.title}</strong><small>{subjectLabel(task.subject)} · {task.defaultPomodoroTarget} 个番茄</small></div>
       <button className="icon-button" type="button" aria-label={`编辑：${task.title}`} onClick={() => onEdit(task)}><Pencil size={17} /></button>

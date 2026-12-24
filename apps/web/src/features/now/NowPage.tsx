@@ -4,6 +4,7 @@ import { useEffect, useState, type CSSProperties, type FormEvent, type ReactNode
 import { Brand } from '../../components/Brand';
 import { PRESETS, formatDuration } from '../../model.js';
 import type { OfflineOperationQueue } from '../../sync/queue';
+import { FINDS, finishedSessions, foundBy } from './finds';
 import { Glints, Scene } from './Scene';
 import { AmbientPicker, describeMix } from '../timer/AmbientPicker';
 import { DockButton } from '../timer/DockButton';
@@ -70,19 +71,22 @@ export function NowPage({
   const allDone = todayTasks.length > 0 && open.length === 0;
   const sound = describeMix(ambient);
   const level = timer ? Math.max(0, Math.min(1, remainingMs / (timer.plannedSeconds * 1_000))) : 1;
-  const kicker = !timer ? current ? '现在做这一件' : allDone ? '今天的事都做完了' : '从一件事开始'
+  // Only what the picture and the buttons do not already say.
+  const status = !timer ? ''
     : ending ? offline ? '已存在本机，联网后会记录' : '正在保存'
       : resting ? timer.phase === 'long_break' ? '长休息' : '休息一下'
-        : paused ? '已暂停' : '正在专注';
+        : paused ? '已暂停' : '';
+  const count = finishedSessions(sessions);
+  const arrived = resting && !ending ? FINDS.find((find) => find.need === count) : undefined;
 
   return <div className={timer ? 'now now--running' : 'now'}>
     <main className={resting ? 'field field--rest' : 'field'} style={{ '--level': level } as CSSProperties}>
       <div className="field__sky">
-      <Scene sounds={timer && !resting ? ambient : {}} still={paused} />
+      <Scene sounds={timer && !resting ? ambient : {}} still={paused} finds={foundBy(count)} asleep={Boolean(timer) && !resting && !paused} />
       {timer ? <header className="field__top"><Brand /></header> : nav}
       <section className="field__body" aria-label={timer ? '当前计时器' : '准备专注'}>
-        <p className="field__kicker" role="status">{kicker}</p>
-        <h1>{title ?? (allDone ? '写下新的一件，或者就到这里' : '写下今天要做的第一件事')}</h1>
+        <p className="field__status" role="status">{status}</p>
+        <h1>{title ?? (allDone ? '今天的事都做完了' : '今天先做哪一件？')}</h1>
         {timer
           ? <div className="clock" role="timer" aria-label={`剩余时间 ${clockText}`}>{clockText}</div>
           : current ? <>
@@ -104,14 +108,14 @@ export function NowPage({
           : !timer ? current ? <div className="dock">
             <DockButton
               main
-              icon={<Play size={28} fill="currentColor" />}
+              icon={<Play size={22} fill="currentColor" />}
               label="开始专注"
               aria-label={`开始专注：${current.title}`}
               disabled={current.status === 'active' || viewModel.pending}
               onClick={() => { prepareSound(); setPanel(null); onStart(current); }}
             />
           </div> : null
-            : resting ? ending ? null : <BreakActions onAgain={onBreakAgain} onDone={onBreakDone} onSkip={onBreakSkip} completed={current?.status === 'completed'} />
+            : resting ? ending ? null : <BreakActions onAgain={onBreakAgain} onDone={onBreakDone} onSkip={onBreakSkip} completed={current?.status === 'completed'} arrived={arrived?.one} />
               : <>
                 <TimerControls
                   state={timer.status}
@@ -126,7 +130,7 @@ export function NowPage({
                     onClick={() => setPanel(panel === 'sound' ? null : 'sound')}
                   />}
                   after={<DockButton
-                    icon={<PencilLine size={21} />}
+                    icon={<PencilLine size={20} />}
                     label="记一笔"
                     aria-expanded={panel === 'note'}
                     onClick={() => setPanel(panel === 'note' ? null : 'note')}
@@ -134,7 +138,7 @@ export function NowPage({
                 />
                 {panel ? <div className="panel" onKeyDown={(event) => { if (event.key === 'Escape') setPanel(null); }}>{panel === 'sound'
                   ? <AmbientPicker mix={ambient} onChange={onAmbient} />
-                  : <><h2>记一笔</h2><LineForm autoFocus label="记下别的事" placeholder="想到别的事？先记下来" action="记下" onSubmit={async (text) => {
+                  : <><h2>记一笔</h2><LineForm autoFocus label="记下别的事" placeholder="先记下来，结束后再做" action="记下" onSubmit={async (text) => {
                     const saved = await onPark(text);
                     if (saved) setPanel(null);
                     return saved;
@@ -144,12 +148,9 @@ export function NowPage({
     </main>
     {!timer ? <aside className="today">
       <header><h2>今天</h2><p>{total ? <span>已专注 {formatDuration(total)}</span> : null}{planned ? <FinishTime seconds={planned} /> : null}</p></header>
-      <div className="today__add">
-        <LineForm label="添加今天要做的事" placeholder="还要做什么？写下来按回车" action="添加" onSubmit={onQuickAdd} />
-        <p className="muted today__hint">加上 #科目 可以分类，例如：阅读两篇 #英语</p>
-      </div>
-      {([['要做的', open], ['做完了', finished]] as const).map(([name, tasks]) => tasks.length ? <section className="tasks" key={name}>
-        <h3>{name} · {tasks.length}</h3>
+      <LineForm label="添加今天要做的事" placeholder="添加任务，可加 #科目" action="添加" onSubmit={onQuickAdd} />
+      {([['', open], ['做完了', finished]] as const).map(([name, tasks]) => tasks.length ? <section className="tasks" key={name}>
+        {name ? <h3>{name}</h3> : null}
         <ul>{tasks.map((task) => {
           const done = task.status === 'completed';
           const seconds = spent(task.id);
@@ -183,15 +184,17 @@ function FinishTime({ seconds }: { seconds: number }) {
   }, []);
   const end = new Date(now.getTime() + seconds * 1_000);
   return <span>{end.toDateString() === now.toDateString()
-    ? `现在开始，约 ${end.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })} 做完`
+    ? `约 ${end.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })} 做完`
     : `还要约 ${formatDuration(seconds)}`}</span>;
 }
 
-function BreakActions({ onAgain, onDone, onSkip, completed }: {
+function BreakActions({ onAgain, onDone, onSkip, completed, arrived }: {
   onAgain: () => Promise<void>;
   onDone: () => Promise<void>;
   onSkip: () => Promise<void>;
   completed: boolean;
+  /** What the session that just ended brought to the sea. */
+  arrived: string | undefined;
 }) {
   const [busy, setBusy] = useState(false);
   const run = async (action: () => Promise<void>) => {
@@ -201,13 +204,13 @@ function BreakActions({ onAgain, onDone, onSkip, completed }: {
   };
   return <>
     <div className="dock dock--even">
-      {completed ? <DockButton main icon={<SkipForward size={26} />} label="结束休息" disabled={busy} onClick={() => void run(onSkip)} /> : <>
-        <DockButton icon={<Check size={23} />} label="做完了" aria-label="做完了，换下一件" disabled={busy} onClick={() => void run(onDone)} />
-        <DockButton main icon={<RotateCw size={28} />} label="再来一段" aria-label="没做完，再来一段" disabled={busy} onClick={() => { prepareSound(); void run(onAgain); }} />
+      {completed ? <DockButton main icon={<SkipForward size={22} />} label="结束休息" disabled={busy} onClick={() => void run(onSkip)} /> : <>
+        <DockButton icon={<Check size={20} />} label="做完了" aria-label="做完了，换下一件" disabled={busy} onClick={() => void run(onDone)} />
+        <DockButton main icon={<RotateCw size={22} />} label="再来一段" aria-label="没做完，再来一段" disabled={busy} onClick={() => { prepareSound(); void run(onAgain); }} />
         <DockButton icon={<SkipForward size={20} />} label="结束休息" disabled={busy} onClick={() => void run(onSkip)} />
       </>}
     </div>
-    <p>刚才的专注已经记下。不用急着选，先休息。</p>
+    {arrived ? <p>海上多了{arrived}</p> : null}
   </>;
 }
 

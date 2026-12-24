@@ -2,6 +2,8 @@ import type { FocusSession } from '@kaoyan/contracts';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { formatDuration, getDateKey, getIsoDateKey, subjectLabel } from '../../model.js';
+import { FINDS, finishedSessions, foundBy } from '../now/finds';
+import { FindArt } from '../now/SeaArt';
 import { weekReview, weekStart } from './stats';
 
 const NAMES = ['一', '二', '三', '四', '五', '六', '日'];
@@ -47,6 +49,9 @@ export function ReviewPage({ sessions }: { sessions: readonly FocusSession[] }) 
   const change = week.totalSeconds - previous.totalSeconds;
   const name = offset === 0 ? '这周' : offset === -1 ? '上周' : '那一周';
 
+  const count = finishedSessions(sessions);
+  const found = foundBy(count);
+
   return <main className="page review">
     <header className="page-header">
       <h1>{week.totalSeconds ? `${name}专注了 ${formatDuration(week.totalSeconds)}` : `${name}还没有专注记录`}</h1>
@@ -54,7 +59,8 @@ export function ReviewPage({ sessions }: { sessions: readonly FocusSession[] }) 
         ? `，比前一周${change > 0 ? '多' : '少'} ${formatDuration(Math.abs(change))}` : ''}</p>
     </header>
     <div className="review__columns">
-    <section className="card" aria-label="每天专注多久">
+    <section className="card">
+    <h2>每天专注<small>{inHours ? '小时' : '分钟'}</small></h2>
     <div className="week-nav">
       <button className="icon-button" type="button" aria-label="前一周" onClick={() => move(offset - 1)}><ChevronLeft size={20} /></button>
       <span>{dayTitle(week.days[0]!.key).replace(/星期.*/, '')} 至 {dayTitle(week.days[6]!.key).replace(/星期.*/, '')}</span>
@@ -73,7 +79,6 @@ export function ReviewPage({ sessions }: { sessions: readonly FocusSession[] }) 
       <i style={{ height: `${day.seconds / max * 100}%` }} />
       <span>{NAMES[index]}</span>
     </button>)}</div>
-    <p className="muted week__unit">单位：{inHours ? '小时' : '分钟'}。点某一天看当天记录。</p>
     </section>
     <section className="card">
       <h2>{dayTitle(selected)}</h2>
@@ -93,5 +98,15 @@ export function ReviewPage({ sessions }: { sessions: readonly FocusSession[] }) 
         ? <Bars rows={week.interruptions} format={(value) => `${value} 次`} tone="rest" />
         : <p className="muted">这一周没有被打断。</p>}</section>
     </div> : null}
+    <section className="card">
+      <h2>海上风景<small>{found.length} / {FINDS.length}</small></h2>
+      <ul className="finds">{FINDS.map((find) => {
+        const missing = find.need - count;
+        return <li key={find.id} className={missing > 0 ? 'finds__item finds__item--missing' : 'finds__item'}>
+          <div><FindArt id={find.id} /></div>
+          {missing > 0 ? <span>还差 {missing} 段</span> : <strong>{find.name}</strong>}
+        </li>;
+      })}</ul>
+    </section>
   </main>;
 }

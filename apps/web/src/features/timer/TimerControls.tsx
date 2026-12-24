@@ -116,17 +116,17 @@ export function TimerControls({
   return <>
     <div className="dock">
       {before}
-      {pendingLabel ? <DockButton main disabled icon={<LoaderCircle className="spin" size={28} />} label={pendingLabel} />
+      {pendingLabel ? <DockButton main disabled icon={<LoaderCircle className="spin" size={22} />} label={pendingLabel} />
         : state === 'paused' ? <DockButton
           main
-          icon={<Play size={28} fill="currentColor" />}
+          icon={<Play size={22} fill="currentColor" />}
           label="继续"
           aria-label="继续计时器"
           onClick={() => void runControl('resuming', onResume)}
         />
           : <DockButton
             main
-            icon={<Pause size={28} fill="currentColor" />}
+            icon={<Pause size={22} fill="currentColor" />}
             label="暂停"
             aria-label="暂停计时器"
             onClick={() => void runControl('pausing', () => onPause('手动暂停'))}
@@ -149,8 +149,7 @@ export function TimerControls({
       onClose={() => { if (!busyRef.current) setExitOpen(false); }}
     >
       <form onSubmit={submitExit}>
-        <p className="dialog-copy">选择退出原因，退出后会保留这次专注记录。</p>
-        <div className="reason-list">
+        <div className="reason-list" role="radiogroup" aria-label="退出原因">
           {EXIT_REASONS.map((reason) => <label
             className={selectedReason === reason ? 'reason reason--selected' : 'reason'}
             key={reason}

@@ -85,7 +85,6 @@ function LoginScreen() {
     <AuthScaffold>
       <section className="login-card" aria-labelledby="login-title">
         <h1 id="login-title">登录</h1>
-        <p>任务和专注记录会在你的设备之间同步。</p>
         {firstLoginOffline ? (
           <p className="login-offline" role="status">
             <AlertCircle size={18} /> 当前离线，首次使用需要联网登录。
@@ -142,11 +141,9 @@ function InviteEntry() {
     window.location.hash = `#/invite/${encodeURIComponent(token)}`;
   };
   return <div className="login-secondary">
-    <button className="text-link text-link--green" type="button" onClick={() => { setError(''); setOpen(true); }}>使用邀请码注册</button>
-    <small>注册需要管理员发出的有效邀请，暂不提供密码找回。</small>
+    <button className="button button--ghost button--wide" type="button" onClick={() => { setError(''); setOpen(true); }}>使用邀请码注册</button>
     <Modal open={open} title="使用邀请码注册" size="small" onClose={() => setOpen(false)}>
       <form className="login-form" onSubmit={submit}>
-        <p className="dialog-copy">粘贴管理员发来的完整邀请链接，或直接输入邀请码。</p>
         <label className="app-field"><span>邀请链接或邀请码</span><input autoFocus autoComplete="off" value={value} onChange={(event) => setValue(event.target.value)} /></label>
         {error ? <p className="form-error" role="alert">{error}</p> : null}
         <button className="button button--primary button--wide" type="submit"><UserPlus size={18} />继续注册</button>
@@ -208,7 +205,7 @@ function InviteRegistrationScreen({ token }: { token: string }) {
         {error ? <p className="form-error" role="alert">{error}</p> : null}
         <button className="button button--primary button--wide" type="submit" disabled={submitting}><UserPlus size={18} />{submitting ? '正在创建…' : '完成注册'}</button>
       </form>
-      <button className="text-link" type="button" onClick={() => { window.location.hash = '#/home'; }}>返回登录</button>
+      <button className="button button--ghost button--wide" type="button" onClick={() => { window.location.hash = '#/home'; }}>返回登录</button>
     </section>
   </AuthScaffold>;
 }

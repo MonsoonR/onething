@@ -38,8 +38,10 @@ test('a focus session ends on any page, rings, and rolls into one shared break',
   await open(a, 'review');
   await expect(a.locator('.timeline')).toContainText('一分钟专注', { timeout: 90_000 });
   expect(await a.evaluate(() => (window as unknown as { rings: number }).rings)).toBe(3);
+  await expect(a.locator('.finds__item--missing')).toHaveCount(7);
   await open(a, 'now');
   await expect(a.getByText('休息一下')).toBeVisible();
+  await expect(a.getByText('海上多了一条小船')).toBeVisible();
   await sync(b);
   await expect(b.getByText('休息一下')).toBeVisible();
   for (const page of [a, b])

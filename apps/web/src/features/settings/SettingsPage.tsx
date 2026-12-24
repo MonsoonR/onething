@@ -59,41 +59,44 @@ export function SettingsPage({ settings, conflicts, sync, isAdmin, onInvites, on
     }
     setDraft((current) => ({ ...current, notificationsEnabled: enabled }));
   };
+  const numberField = ([key, label, max]: typeof NUMBERS[number]) => <label className="app-field" key={key}>
+    <span>{label}</span>
+    <input type="number" min="1" max={max} value={draft[key] || ''} onChange={(event) => setDraft({ ...draft, [key]: Number(event.target.value) })} />
+  </label>;
   return <main className="page">
     <header className="page-header"><h1>设置</h1></header>
     <form className="settings-form" onSubmit={submit}>
-      <Block title="计时" note="每段专注和休息多久。">
+      <Block title="计时">
         <div className="card">
           <PresetPicker label="默认计时模式" value={draft.defaultPreset} onChange={(defaultPreset) => setDraft({ ...draft, defaultPreset })} />
-          <div className="form-grid form-grid--four">{NUMBERS.map(([key, label, max]) => <label className="app-field" key={key}>
-            <span>{label}</span>
-            <input type="number" min="1" max={max} value={draft[key] || ''} onChange={(event) => setDraft({ ...draft, [key]: Number(event.target.value) })} />
-          </label>)}</div>
-          <p className="muted">前三项用于“自定义”模式，长休息的间隔对所有模式生效。</p>
+          <fieldset className="group"><legend>自定义时长</legend>
+            <div className="form-grid form-grid--three">{NUMBERS.slice(0, 3).map(numberField)}</div>
+          </fieldset>
+          <div className="group">{NUMBERS.slice(3).map(numberField)}</div>
         </div>
       </Block>
-      <Block title="提醒" note="时间到了怎么告诉你。">
+      <Block title="提醒">
         <div className="card card--rows">
-          <label className="toggle"><span><strong>完成提示音</strong><small>专注或休息结束时响一声</small></span><input type="checkbox" aria-label="完成提示音" checked={draft.soundEnabled} onChange={(event) => {
+          <label className="toggle"><span><strong>完成提示音</strong></span><input type="checkbox" aria-label="完成提示音" checked={draft.soundEnabled} onChange={(event) => {
             setDraft({ ...draft, soundEnabled: event.target.checked });
             if (event.target.checked) { prepareSound(); playChime(); }
           }} /></label>
-          <label className="toggle"><span><strong>桌面通知</strong><small>一事在后台打开时也能提醒你</small></span><input type="checkbox" aria-label="桌面通知" checked={draft.notificationsEnabled} onChange={(event) => void toggleNotifications(event.target.checked)} /></label>
+          <label className="toggle"><span><strong>桌面通知</strong></span><input type="checkbox" aria-label="桌面通知" checked={draft.notificationsEnabled} onChange={(event) => void toggleNotifications(event.target.checked)} /></label>
         </div>
         <div><button className="button button--primary" type="submit" disabled={!settings}>保存设置</button></div>
       </Block>
     </form>
     <FontPicker onError={onError} />
     <ConflictCenter conflicts={conflicts} />
-    <Block title="数据" note="学习记录的同步和备份。">
+    <Block title="数据">
       <div className="card card--rows">
         {sync}
-        <div className="setting-row"><span><strong>导出我的数据</strong><small>把任务、专注记录和设置下载成一个 JSON 文件，需要联网</small></span><a className="button button--outline button--small" href="/api/export" download>导出</a></div>
+        <div className="setting-row"><span><strong>导出我的数据</strong></span><a className="button button--outline button--small" href="/api/export" download>导出</a></div>
       </div>
     </Block>
     <AccountPanel />
-    {isAdmin ? <Block title="管理" note="只有管理员能看到。">
-      <div className="card card--rows"><div className="setting-row"><span><strong>邀请新用户</strong><small>创建一次性注册链接</small></span><button className="button button--outline button--small" type="button" onClick={onInvites}>邀请管理</button></div></div>
+    {isAdmin ? <Block title="管理">
+      <div className="card card--rows"><div className="setting-row"><span><strong>邀请新用户</strong></span><button className="button button--outline button--small" type="button" onClick={onInvites}>邀请管理</button></div></div>
     </Block> : null}
   </main>;
 }

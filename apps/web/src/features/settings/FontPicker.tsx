@@ -21,12 +21,11 @@ export function FontPicker({ onError }: { onError: (message: string) => void }) 
       onError('字体没有下载成功，请联网后再试。');
     }
   };
-  return <Block title="字体" note="马上生效，只影响这台设备。"><div className="card">
+  return <Block title="字体" note="只影响这台设备"><div className="card">
     <fieldset className="segments segments--four"><legend className="sr-only">界面字体</legend><div>
       {FONTS.map(([key, label]) => <label key={key} className={font === key ? 'segment segment--on' : 'segment'}>
         <input type="radio" name={name} value={key} checked={font === key} onChange={() => void choose(key)} />{label}
       </label>)}
     </div></fieldset>
-    <p className="muted">第一次使用某种字体需要联网下载。</p>
   </div></Block>;
 }

@@ -9,13 +9,13 @@ function namesOf(mix: AmbientMix) {
   return AMBIENT_SOUNDS.filter(([kind]) => mix[kind] !== undefined);
 }
 
-/** What the sound button shows: nothing on, the one that is on, or how many. */
+/** What the sound button shows: nothing on, the one that is on, or how many are. */
 export function describeMix(mix: AmbientMix) {
   const on = namesOf(mix);
   const Icon = on.length === 0 ? VolumeX : on.length === 1 ? ICONS[on[0]![0]] : Volume2;
   return {
-    icon: <Icon size={21} aria-hidden="true" />,
-    label: on.length === 0 ? '声音' : on.length === 1 ? on[0]![1] : `${on.length} 种声音`,
+    icon: <Icon size={20} aria-hidden="true" />,
+    label: on.length === 0 ? '声音' : on.length === 1 ? on[0]![1] : `声音 ${on.length}`,
     detail: on.map(([, name]) => name).join('、') || '静音',
   };
 }
@@ -30,7 +30,6 @@ export function AmbientPicker({ mix, onChange }: { mix: AmbientMix; onChange: (m
   };
   return <>
     <h2>声音</h2>
-    <p className="muted">可以同时开几种，各自调音量。</p>
     <div role="group" aria-label="环境音">{AMBIENT_SOUNDS.map(([kind, name]) => {
       const Icon = ICONS[kind];
       const volume = mix[kind];

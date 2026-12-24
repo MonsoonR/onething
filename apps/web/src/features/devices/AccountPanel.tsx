@@ -116,7 +116,7 @@ export function AccountPanel() {
   };
 
   return (
-    <Block title="账号与设备" note="在哪些设备上登录过，都在这里。">
+    <Block title="账号与设备">
       <div className="account-status" aria-live="polite">
         {notice ? <p className="form-success" role="status">{notice}</p> : null}
         {error ? <p className="form-error" role="alert">{error}</p> : null}
@@ -125,9 +125,7 @@ export function AccountPanel() {
         <div className="card__title">
           <div>
             <h3>{username ?? '当前用户'}{session?.user.role === 'admin' ? <span className="role-label">管理员</span> : null}</h3>
-            <p>{session
-              ? `登录有效期至 ${formatTime(session.expiresAt)}`
-              : '当前无法联网。恢复网络并重新登录后，可查看设备列表。'}</p>
+            {session ? null : <p>当前无法联网。恢复网络并重新登录后，可查看设备列表。</p>}
           </div>
           <button className="button button--danger-ghost" type="button" onClick={() => void runtime.logout()}><LogOut size={17} />退出当前设备</button>
         </div>
@@ -154,8 +152,7 @@ export function AccountPanel() {
                 ) : (
                   <><strong>{device.name}{device.isCurrent ? '（当前设备）' : ''}</strong>
                     {device.name !== `${device.browser} · ${device.operatingSystem}` ? <span>{device.browser} · {device.operatingSystem}</span> : null}
-                    <small>最近活跃 {formatTime(device.lastActiveAt)}</small>
-                    <small>首次登录 {formatTime(device.firstLoginAt)}</small></>
+                    <small>最近活跃 {formatTime(device.lastActiveAt)}</small></>
                 )}
               </div>
               {renaming !== device.id ? <div className="device-row__actions">
@@ -170,7 +167,7 @@ export function AccountPanel() {
       <details className="card card--rows fold">
         <summary><strong>修改密码</strong><ChevronDown size={18} aria-hidden="true" /></summary>
         <form className="password-form" onSubmit={changePassword}>
-          <p className="muted">修改后当前设备继续使用，其他设备需要重新登录。</p>
+          <p className="muted">修改后，其他设备需要重新登录。</p>
           <div className="form-grid">
             <label className="app-field"><span>当前密码</span><input type="password" autoComplete="current-password" minLength={12} maxLength={128} required value={passwords.current} onChange={(event) => setPasswords({ ...passwords, current: event.target.value })} /></label>
             <label className="app-field"><span>新密码</span><input type="password" autoComplete="new-password" minLength={12} maxLength={128} required value={passwords.next} onChange={(event) => setPasswords({ ...passwords, next: event.target.value })} /></label>
