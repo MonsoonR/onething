@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { soundContext } from './alerts';
 import { loadRecording, type Recorded } from './recordings';
 
@@ -13,6 +13,28 @@ export type AmbientMix = Partial<Record<AmbientKind, number>>;
 export const DEFAULT_VOLUME = 0.5;
 export const MIN_VOLUME = 0.05;
 
+export interface Ambience {
+  mix: AmbientMix;
+  volume: number;
+  muted: boolean;
+  automatic: boolean;
+}
+
+export const SCENES = {
+  海岸: { waves: 0.6, wind: 0.25 },
+  窗边雨: { rain: 0.55, thunder: 0.15 },
+  营火夜: { fire: 0.55, crickets: 0.25 },
+} satisfies Record<string, AmbientMix>;
+
+export function sceneAt(hour: number): keyof typeof SCENES {
+  return hour < 6 || hour >= 18 ? '营火夜' : hour < 12 ? '海岸' : '窗边雨';
+}
+
+export function sceneName(mix: AmbientMix): string | undefined {
+  return Object.entries<AmbientMix>(SCENES).find(([, preset]) =>
+    AMBIENT_SOUNDS.every(([kind]) => mix[kind] === preset[kind]))?.[0];
+}
+
 const KEY = 'onething-ambient';
 const LOOP_SECONDS = 12;
 const SEAM_SECONDS = 0.5;
@@ -20,28 +42,48 @@ const SEAM_SECONDS = 0.5;
 const FADE_IN_SECONDS = 1.6;
 const FADE_OUT_SECONDS = 1;
 
-export function readAmbient(raw: string | null): AmbientMix {
-  try {
-    const value = JSON.parse(raw ?? '') as Record<string, unknown>;
-    // The first version stored one sound as { kind, volume }.
-    const saved = typeof value.kind === 'string' ? { [value.kind]: value.volume } : value;
-    return Object.fromEntries(AMBIENT_SOUNDS.flatMap(([kind]) => {
-      const volume = saved[kind];
-      return typeof volume === 'number' && Number.isFinite(volume)
-        ? [[kind, Math.min(1, Math.max(MIN_VOLUME, volume))]] : [];
-    }));
-  } catch { return {}; }
+function validMix(value: Record<string, unknown>): AmbientMix {
+  // The first version stored one sound as { kind, volume }.
+  const saved = typeof value.kind === 'string' ? { [value.kind]: value.volume } : value;
+  return Object.fromEntries(AMBIENT_SOUNDS.flatMap(([kind]) => {
+    const volume = saved[kind];
+    return typeof volume === 'number' && Number.isFinite(volume)
+      ? [[kind, Math.min(1, Math.max(MIN_VOLUME, volume))]] : [];
+  }));
 }
 
-/** Every sound goes through one gentle limiter: a full mix does not distort, and a wave does not push the rain aside. */
-const outputs = new WeakMap<BaseAudioContext, AudioNode>();
-export function outputOf(context: BaseAudioContext): AudioNode {
+export function readAmbience(raw: string | null): Ambience {
+  const fallback = { mix: {}, volume: 0.75, muted: false, automatic: false };
+  try {
+    const saved = JSON.parse(raw ?? 'null');
+    if (!saved || typeof saved !== 'object') return fallback;
+    if (!saved.mix || typeof saved.mix !== 'object') return { ...fallback, mix: validMix(saved) };
+    return {
+      mix: validMix(saved.mix),
+      volume: typeof saved.volume === 'number' && Number.isFinite(saved.volume) && saved.volume > 0
+        ? Math.min(saved.volume, 1) : fallback.volume,
+      muted: saved.muted === true,
+      automatic: saved.automatic === true,
+    };
+  } catch { return fallback; }
+}
+
+/** Allow headroom for overlapping layers without quieting a single sound. */
+export function mixGain({ volume, muted, mix }: Ambience): number {
+  const power = Object.values(mix).reduce((sum, level) => sum + level ** 2, 0);
+  return muted ? 0 : volume / Math.sqrt(Math.max(1, power));
+}
+
+// The master fader is independent of weather intensity and of completion alerts.
+const outputs = new WeakMap<BaseAudioContext, GainNode>();
+export function outputOf(context: BaseAudioContext): GainNode {
   let output = outputs.get(context);
   if (!output) {
-    output = new DynamicsCompressorNode(context, { threshold: -14, knee: 14, ratio: 3, attack: 0.02, release: 0.4 });
+    output = new GainNode(context, { gain: 0 });
     // Sudden sparks and claps stop here instead of clipping.
     const ceiling = new DynamicsCompressorNode(context, { threshold: -4, knee: 0, ratio: 20, attack: 0.002, release: 0.15 });
-    output.connect(ceiling).connect(new GainNode(context, { gain: 0.85 })).connect(context.destination);
+    // The mix has headroom to spare, and phone speakers need the level.
+    output.connect(new GainNode(context, { gain: 2 })).connect(ceiling).connect(new GainNode(context, { gain: 0.85 })).connect(context.destination);
     outputs.set(context, output);
   }
   return output;
@@ -115,28 +157,22 @@ interface Layer {
   highpass?: number;
 }
 
-/**
- * The volume is how strong the weather is, not only how loud: a louder sound is another sound. A small fire is
- * a few pops over embers, a big one roars; drizzle is single drops, a downpour is a wall of water.
- */
+/** Volume also changes the scene, from embers to a roaring fire or drizzle to a downpour. */
 const LAYERS: Record<Recorded, readonly Layer[]> = {
   fire: [
-    { plays: 'grains', level: 2.6 },
-    { level: 1.9, grows: between(0.05, 0.5), lowpass: rising(2_200, 15_000) },
-    { level: 1.3, grows: between(0.5, 1), speed: 0.83 },
-    { plays: 'grains', level: 3.4, grows: between(0.4, 0.95), speed: 0.68 },
-    { plays: 'rumble', level: 0.55, grows: between(0.35, 1), lowpass: () => 260 },
+    // Both layers play continuously. The natural crackles are already in the recording.
+    { level: 1.32, lowpass: rising(1_800, 10_000) },
+    { level: 0.85, speed: 0.86, lowpass: rising(620, 2_800) },
   ],
   rain: [
-    { plays: 'grains', level: 3.2, grows: (volume) => 1 - 0.5 * between(0.45, 0.9)(volume) },
-    { level: 0.75, highpass: 1_100, lowpass: rising(3_800, 14_000) },
-    { level: 1.7, grows: between(0.2, 0.75) },
-    { level: 1.5, grows: between(0.55, 1), speed: 0.78 },
-    { plays: 'rumble', level: 0.45, grows: between(0.6, 1), lowpass: () => 420 },
+    { plays: 'grains', level: 1.2, grows: (volume) => 1 - 0.5 * between(0.45, 0.9)(volume) },
+    { level: 1.35, lowpass: rising(3_800, 13_000) },
+    { level: 0.9, grows: between(0.35, 1), speed: 0.83 },
+    { plays: 'rumble', level: 0.16, grows: between(0.6, 1), lowpass: () => 420 },
   ],
   waves: [
-    { level: 1.7, lowpass: rising(750, 16_000) },
-    { level: 1.5, grows: between(0.45, 1), speed: 0.74, lowpass: () => 5_000 },
+    { level: 1.35, lowpass: rising(1_100, 13_000) },
+    { level: 0.7, grows: between(0.45, 1), speed: 0.79, lowpass: () => 5_000 },
   ],
   wind: [
     { level: 1, lowpass: rising(420, 9_000) },
@@ -145,13 +181,13 @@ const LAYERS: Record<Recorded, readonly Layer[]> = {
   ],
   thunder: [
     // Far thunder is only a rumble; the closer it is, the more of the clap is left.
-    { level: 1.6, lowpass: rising(170, 7_000) },
+    { level: 0.58, lowpass: rising(170, 5_000) },
     { plays: 'rumble', level: 0.1, lowpass: () => 400 },
   ],
   crickets: [
-    { level: 1.5 },
-    { level: 1.2, grows: between(0.35, 0.8), speed: 0.94 },
-    { level: 1.1, grows: between(0.6, 1), speed: 1.05 },
+    { level: 0.92 },
+    { level: 0.55, grows: between(0.35, 0.8), speed: 0.94 },
+    { level: 0.45, grows: between(0.6, 1), speed: 1.05 },
   ],
 };
 
@@ -181,7 +217,7 @@ export function play(context: BaseAudioContext, output: AudioNode, kind: Ambient
   let wanted = volume;
   let stopped = false;
   // Layers come in as the volume rises, so the whole needs to rise less.
-  const loudness = (value: number) => value ** 0.5;
+  const loudness = (value: number) => value ** 0.8;
   const fadeIn = () => {
     shapes.forEach((shape) => shape(wanted, 0));
     master.gain.setTargetAtTime(loudness(wanted), context.currentTime, FADE_IN_SECONDS / 3);
@@ -219,8 +255,8 @@ export function play(context: BaseAudioContext, output: AudioNode, kind: Ambient
     loop(buffer, layer);
   };
   if (kind === 'white' || kind === 'brown') {
-    if (kind === 'white') noise('white', { level: 0.7, lowpass: rising(2_600, 9_000) });
-    else noise('brown', { level: 0.55, lowpass: rising(420, 1_200) });
+    if (kind === 'white') noise('white', { level: 0.34, lowpass: rising(2_600, 9_000) });
+    else noise('brown', { level: 0.36, lowpass: rising(420, 1_200) });
     fadeIn();
   } else void loadRecording(kind).then(({ buffer, grains, strength }) => {
     if (stopped) return;
@@ -238,6 +274,7 @@ export function play(context: BaseAudioContext, output: AudioNode, kind: Ambient
   }).catch(() => { if (!stopped) onFail(); });
   return {
     setVolume: (value: number) => {
+      if (value === wanted) return;
       wanted = value;
       // Before the recording is there, nothing plays yet.
       if (!nodes.length) return;
@@ -256,14 +293,22 @@ export function play(context: BaseAudioContext, output: AudioNode, kind: Ambient
 }
 
 /** Plays the chosen sounds while `playing`. The mix stays on this device. */
-export function useAmbient(playing: boolean, onFail: (name: string) => void) {
-  const [mix, setMix] = useState<AmbientMix>(() => {
-    try { return readAmbient(globalThis.localStorage?.getItem(KEY) ?? null); } catch { return {}; }
+export function useAmbient(playing: boolean, onFail: (name: string) => void, hour: number) {
+  const [saved, setSettings] = useState<Ambience>(() => {
+    try { return readAmbience(globalThis.localStorage?.getItem(KEY) ?? null); } catch { return readAmbience(null); }
   });
+  const scene = sceneAt(hour);
+  const settings = useMemo<Ambience>(() => saved.automatic ? { ...saved, mix: SCENES[scene] } : saved, [scene, saved]);
+  const { mix, muted } = settings;
   const running = useRef(new Map<AmbientKind, ReturnType<typeof play>>());
   useEffect(() => {
+    if (!playing || !Object.keys(settings.mix).length) return;
+    const context = soundContext();
+    if (context) outputOf(context).gain.setTargetAtTime(mixGain(settings), context.currentTime, 0.04);
+  }, [playing, settings]);
+  useEffect(() => {
     for (const [kind, name] of AMBIENT_SOUNDS) {
-      const volume = playing ? mix[kind] : undefined;
+      const volume = playing && !muted ? mix[kind] : undefined;
       const sound = running.current.get(kind);
       if (volume === undefined) {
         sound?.stop();
@@ -278,7 +323,7 @@ export function useAmbient(playing: boolean, onFail: (name: string) => void) {
         }));
       }
     }
-  }, [mix, onFail, playing]);
+  }, [mix, muted, onFail, playing]);
   useEffect(() => {
     const sounds = running.current;
     return () => {
@@ -286,9 +331,9 @@ export function useAmbient(playing: boolean, onFail: (name: string) => void) {
       sounds.clear();
     };
   }, []);
-  const change = useCallback((next: AmbientMix) => {
-    setMix(next);
+  const change = useCallback((next: Ambience) => {
+    setSettings(next);
     try { globalThis.localStorage?.setItem(KEY, JSON.stringify(next)); } catch { /* Kept until reload. */ }
   }, []);
-  return [mix, change] as const;
+  return [settings, change] as const;
 }

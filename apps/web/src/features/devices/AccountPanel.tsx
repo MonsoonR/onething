@@ -29,6 +29,13 @@ export function AccountPanel() {
   const runtime = useRuntime();
   const { session, username, authMode } = useRuntimeSnapshot();
   const [devices, setDevices] = useState<readonly Device[]>([]);
+  const [compact, setCompact] = useState(() => window.matchMedia?.('(max-width: 899px)').matches ?? false);
+  useEffect(() => {
+    const media = window.matchMedia?.('(max-width: 899px)');
+    const update = () => setCompact(media.matches);
+    media?.addEventListener('change', update);
+    return () => media?.removeEventListener('change', update);
+  }, []);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -161,9 +168,10 @@ export function AccountPanel() {
           <button className="button button--danger-ghost" type="button" onClick={() => void runtime.logout()}><LogOut size={17} />退出当前设备</button>
         </div>
       </div>
-      <div className="card">
+      <details className={compact ? 'card card--rows fold' : 'card'} open={!compact}>
+        <summary hidden={!compact}><strong>登录过的设备{listed.length ? ' · ' + listed.length : ''}</strong><ChevronDown size={18} aria-hidden="true" /></summary>
         <div className="card__title">
-          <h3>登录过的设备</h3>
+          {!compact ? <h3>登录过的设备</h3> : null}
           <button className="button button--outline button--small" type="button" onClick={() => ask({ title: '退出其他所有设备？', detail: '除了这台，其他设备都需要重新登录。', action: '全部退出', run: () => void logoutOthers() })} disabled={authMode !== 'authenticated'}>退出其他所有设备</button>
         </div>
         <div className="device-list" aria-busy={loading}>
@@ -174,7 +182,7 @@ export function AccountPanel() {
           </details> : null}
           {loading ? <p role="status">正在刷新设备…</p> : null}
         </div>
-      </div>
+      </details>
       <details className="card card--rows fold">
         <summary><strong>修改密码</strong><ChevronDown size={18} aria-hidden="true" /></summary>
         <form className="password-form" onSubmit={changePassword}>

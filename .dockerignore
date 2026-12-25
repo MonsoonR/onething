@@ -17,5 +17,11 @@ caddy-config
 *.pem
 *.key
 .maintenance.lock
+.compose-installed
+.local-data
+**/.env*
+**/*.sqlite*
+**/*.key
+**/*.pem
 .smoke-*
 kaoyan-pomodoro-export-*.json

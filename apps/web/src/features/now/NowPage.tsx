@@ -15,7 +15,7 @@ import { DockButton, SPACE } from '../timer/DockButton';
 import { TimerControls } from '../timer/TimerControls';
 import { TimerIssue } from '../timer/TimerIssue';
 import { prepareSound } from '../timer/alerts';
-import type { AmbientMix } from '../timer/ambient';
+import type { Ambience, AmbientMix } from '../timer/ambient';
 import type { TimerStateSnapshot } from '../timer/use-timer-state';
 
 type Preset = DailyTask['timerPreset'];
@@ -35,8 +35,8 @@ export function NowPage({
 }: {
   nav: ReactNode;
   notice: ReactNode;
-  ambient: AmbientMix;
-  onAmbient: (mix: AmbientMix) => void;
+  ambient: Ambience;
+  onAmbient: (settings: Ambience) => void;
   hidden: ReadonlySet<SceneryId>;
   onHidden: (hidden: ReadonlySet<SceneryId>) => void;
   todayTasks: readonly DailyTask[];
@@ -98,7 +98,7 @@ export function NowPage({
 
   const [today, todayLeaving] = useLinger(timer ? undefined : true, LEAVE_MS);
   const [lengths, lengthsLeaving] = useLinger(timer || !current ? undefined : true, LEAVE_MS);
-  const weather = timer && !resting ? ambient : SILENT;
+  const weather = timer && !resting ? ambient.mix : SILENT;
 
   const shownPanel = timer?.phase === 'focus' ? panel : null;
   const root = useRef<HTMLDivElement>(null);
@@ -120,7 +120,7 @@ export function NowPage({
   const [startRef, startAway] = useAway<HTMLDivElement>(startable !== null);
   const start = (task: DailyTask) => { prepareSound(); setPanel(null); onStart(task); };
 
-  return <div ref={root} className={['now', timer ? 'now--running' : '', shownPanel ? `now--${shownPanel} ${mood ? 'now--mood' : ''}` : ''].join(' ')} style={{ '--on': Object.keys(ambient).length } as CSSProperties}>
+  return <div ref={root} className={['now', timer ? 'now--running' : '', shownPanel ? `now--${shownPanel} ${mood ? 'now--mood' : ''}` : ''].join(' ')}>
     <main className={resting ? 'field field--rest' : 'field'} style={{ '--level': level } as CSSProperties}>
       <div className="field__sky" onClick={() => setPanel(null)}>
       <Scene
@@ -195,7 +195,7 @@ export function NowPage({
                     aria-pressed={panel === key}
                     onClick={() => setPanel(key)}
                   >{name}</button>)}</div> : <h2>记一笔</h2>}<button className="icon-button" type="button" aria-label="收起" onClick={() => setPanel(null)}><X size={18} /></button></header>
-                  {panel === 'sound' ? <AmbientPicker mix={ambient} onChange={onAmbient} />
+                  {panel === 'sound' ? <AmbientPicker settings={ambient} onChange={onAmbient} />
                     : panel === 'scenery' ? <SceneryPicker hidden={hidden} count={count} onChange={onHidden} /> : <LineForm autoFocus label="记下别的事" placeholder="先记下来，结束后再做" action="记下" onSubmit={async (text) => {
                     const saved = await onPark(text);
                     if (saved) setPanel(null);

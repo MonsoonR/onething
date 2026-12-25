@@ -48,8 +48,7 @@ describe('production PWA policy', () => {
       value.urlPattern.test('https://example.test/assets/lxgwwenkaigbscreen-subset-4-abc.woff2'));
     expect(rule?.handler).toBe('CacheFirst');
     expect(rule?.urlPattern instanceof RegExp && rule.urlPattern.test('/api/export')).toBe(false);
-    expect(pwaOptions.workbox?.globIgnores).toEqual(['**/lxgwwenkai*', '**/noto-*.woff2', '**/tiktok-*.woff2']);
-    for (const file of ['noto-serif-sc-4-500-normal-abc', 'tiktok-sans-latin-wdth-normal-abc'])
-      expect(rule?.urlPattern instanceof RegExp && rule.urlPattern.test(`/assets/${file}.woff2`)).toBe(true);
+    expect(pwaOptions.workbox?.globIgnores).toEqual(['**/lxgwwenkai*', '**/noto-*.woff2']);
+    expect(rule?.urlPattern instanceof RegExp && rule.urlPattern.test('/assets/noto-serif-sc-4-500-normal-abc.woff2')).toBe(true);
   });
 });

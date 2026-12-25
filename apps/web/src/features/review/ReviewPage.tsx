@@ -2,6 +2,7 @@ import type { FocusSession } from '@kaoyan/contracts';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { formatDuration, getDateKey, getIsoDateKey, subjectLabel } from '../../model.js';
+import { SectionNav, validSection } from '../../components/SectionNav';
 import { FINDS, finishedSessions, foundBy } from '../now/finds';
 import { FindArt } from '../now/SeaArt';
 import { weekReview, weekStart } from './stats';
@@ -31,7 +32,8 @@ function Bars({ rows, format, tone }: {
 /** A phone shows this many sessions of a day until asked for all; a wide screen scrolls them in place. */
 const SHORT = 4;
 
-export function ReviewPage({ sessions, onArrange }: { sessions: readonly FocusSession[]; onArrange: () => void }) {
+export function ReviewPage({ sessions, onArrange, section }: { sessions: readonly FocusSession[]; onArrange: () => void; section?: string }) {
+  const active = validSection('review', section);
   const today = getDateKey();
   const [offset, setOffset] = useState(0);
   const [selected, setSelected] = useState(today);
@@ -64,7 +66,8 @@ export function ReviewPage({ sessions, onArrange }: { sessions: readonly FocusSe
       {week.totalSeconds ? <p>{week.completed} 段完整专注{offset !== 0 && previous.totalSeconds && Math.abs(change) >= 60
         ? `，比前一周${change > 0 ? '多' : '少'} ${formatDuration(Math.abs(change))}` : ''}</p> : null}
     </header>
-    <div className="review__columns">
+    <SectionNav page="review" active={active} />
+    <div className="review__columns" data-mobile-hidden={active !== ''}>
     <section className="card">
     <h2>每天专注<small>{inHours ? '小时' : '分钟'}</small></h2>
     <div className="week-nav">
@@ -100,13 +103,13 @@ export function ReviewPage({ sessions, onArrange }: { sessions: readonly FocusSe
       </> : <p className="muted">这一天没有专注记录。</p>}
     </section>
     </div>
-    {week.totalSeconds ? <div className="review__columns">
+    {week.totalSeconds ? <div className="review__columns" data-mobile-hidden={active !== 'stats'}>
       <section className="card"><h2>时间花在哪</h2><Bars rows={week.subjects} format={formatDuration} tone="focus" /></section>
       <section className="card"><h2>什么打断了你</h2>{week.interruptions.length
         ? <Bars rows={week.interruptions} format={(value) => `${value} 次`} tone="rest" />
         : <p className="muted">这一周没有被打断。</p>}</section>
-    </div> : null}
-    <section className="card">
+    </div> : active === 'stats' ? <p className="mobile-empty muted">{name}还没有可分析的专注记录。</p> : null}
+    <section className="card" data-mobile-hidden={active !== 'scenery'}>
       <div className="card__title">
         <h2>海上风景<small>{found.length} / {FINDS.length}</small></h2>
         <button className="button button--outline button--small" type="button" onClick={onArrange}>布置海面</button>

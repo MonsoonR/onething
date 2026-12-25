@@ -5,14 +5,14 @@ import thunder from '../../assets/sounds/thunder.mp3';
 import waves from '../../assets/sounds/waves.mp3';
 import wind from '../../assets/sounds/wind.mp3';
 
-/** Who recorded these is listed in assets/sounds/CREDITS.md and on the settings page. */
+/** File sources and editing notes are in assets/sounds/CREDITS.md and the settings page. */
 const FILES = { rain, waves, wind, thunder, fire, crickets };
 export type Recorded = keyof typeof FILES;
 type Samples = Float32Array<ArrayBuffer>;
 
 export interface Recording {
   buffer: AudioBuffer;
-  /** Single pops or drops cut from the recording and scattered, for when there are only a few of them. */
+  /** Isolated raindrops for light showers. */
   grains?: AudioBuffer;
   /** How strong the sound is in each step of the loop, from 0 to 1. The picture moves with it. */
   strength: number[];
@@ -72,11 +72,7 @@ export function strengthOf(samples: Samples, rate: number): number[] {
     (spread.at(nth - 1)! + level * 2 + spread[(nth + 1) % spread.length]!) / 4);
 }
 
-/** What to cut out of a recording: how long one pop or drop is, and how many there are in a second. */
-const GRAINS: Partial<Record<Recorded, { seconds: number; every: number }>> = {
-  fire: { seconds: 0.16, every: 2.6 },
-  rain: { seconds: 0.07, every: 13 },
-};
+const RAINDROPS = { seconds: 0.07, every: 13 };
 const GRAIN_LOOP_SECONDS = 23;
 
 /** Where the clearest pops or drops of a recording are: short moments far louder than what is around them. */
@@ -149,10 +145,9 @@ async function load(kind: Recorded): Promise<Recording> {
     return kind === 'thunder' ? thunderLoop(samples, RATE) : seamless(samples, SEAM_SECONDS * RATE);
   });
   const recording = { buffer: bufferOf(channels), strength: strengthOf(channels[0]!, RATE) };
-  const cut = GRAINS[kind];
-  return cut
-    ? { ...recording, grains: bufferOf(scatter(channels[0]!, findGrains(channels[0]!, RATE, cut.seconds), RATE, cut)) }
-    : recording;
+  if (kind !== 'rain') return recording;
+  const drops = findGrains(channels[0]!, RATE, RAINDROPS.seconds);
+  return { ...recording, grains: bufferOf(scatter(channels[0]!, drops, RATE, RAINDROPS)) };
 }
 
 /** Loads a sound once. A failed load can be tried again. */

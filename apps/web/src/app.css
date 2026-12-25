@@ -115,8 +115,6 @@
 }
 
 :root[data-font="serif"] { font-family: "Noto Serif SC", var(--fallback); }
-:root[data-font="sans"] { font-family: "TikTok Sans Variable", "Noto Sans SC", var(--fallback); }
-:root[data-font="sans"] .clock { font-family: "TikTok Sans Variable", system-ui, sans-serif; font-stretch: 75%; font-weight: 500; }
 :root[data-font="system"] { font-family: var(--fallback); font-synthesis: weight; }
 
 *, *::before, *::after { box-sizing: border-box; min-width: 0; }
@@ -502,6 +500,15 @@ input:-webkit-autofill { -webkit-text-fill-color: var(--ink); box-shadow: inset 
 .sounds button { display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 76px; padding: 8px 2px; border: 0; border-radius: 18px; background: var(--press); font-size: 1rem; line-height: 1.3; white-space: nowrap; }
 .sounds button:hover { background: var(--press-more); }
 .sounds button[aria-pressed="true"] { background: var(--accent); color: var(--on-sea); }
+.sounds.scenes { grid-template-columns: repeat(auto-fit, minmax(min(100%, 3.7rem), 1fr)); }
+.scenes button { gap: 6px; background: var(--tint); }
+.scene-note { text-align: center; font-size: 1rem; color: var(--muted); }
+.mix-level { display: flex; align-items: center; gap: 8px; margin: -6px 0 -6px -4px; }
+.mix-level label { min-width: 0; flex: 1; }
+.mix-details { border-top: 1px solid var(--line); margin-bottom: -8px; }
+.mix-details summary span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); text-align: right; font-size: 1rem; }
+.mix-details .volumes { margin-top: 10px; }
+.volumes input[type="range"] { min-width: 0; }
 .volumes label { display: flex; align-items: center; gap: 16px; animation: appear .3s; }
 .volumes span { flex: 0 0 3.5rem; }
 .volumes output { flex: 0 0 2.5rem; color: var(--muted); font-size: 1rem; text-align: right; white-space: nowrap; }
@@ -541,7 +548,10 @@ input:-webkit-autofill { -webkit-text-fill-color: var(--ink); box-shadow: inset 
 @media (min-width: 861px) and (min-height: 700px) { .now .field__actions { min-height: 252px; } .field__actions > .water { --deep: 252px; } }
 /* Each panel opens on the side of its button. Where the room is short, the scene moves over. */
 @media (min-width: 861px) {
-  .now--running .panel { position: absolute; bottom: 28px; width: 360px; }
+  .now--running .panel { position: absolute; bottom: 28px; width: 360px; max-height: calc(100dvh - 56px); overflow-y: auto; }
+  .now--mood .field__task, .now--mood .dock {
+    max-width: min(40rem, calc(100% - 760px));
+  }
   .panel--mood { right: var(--gutter); }
   .panel--note { left: var(--gutter); }
   /* While arranging the sea, all of it stays in sight. */
@@ -549,6 +559,7 @@ input:-webkit-autofill { -webkit-text-fill-color: var(--ink); box-shadow: inset 
 }
 @media (min-width: 861px) and (max-width: 1380px) {
   .now--mood { --side: calc(360px + var(--gutter)); }
+  .now--mood .field__task, .now--mood .dock { max-width: min(40rem, calc(100% - 380px)); }
   .now--note { --side: calc(-360px - var(--gutter)); }
 }
 .task { display: flex; align-items: center; border-radius: 16px; transition: background-color .2s; animation: appear .3s; }
@@ -636,6 +647,24 @@ input:-webkit-autofill { -webkit-text-fill-color: var(--ink); box-shadow: inset 
 .card--rows { gap: 0; padding-block: 8px; }
 .card--rows > * + * { border-top: 1px solid var(--line); }
 .settings-form { display: flex; flex-direction: column; gap: inherit; }
+.section-nav, .mobile-empty { display: none; }
+.section-group { display: contents; }
+@media (max-width: 899px) {
+  .mobile-empty { display: block; }
+  .page [data-mobile-hidden="true"] { display: none; }
+  .section-nav { display: flex; position: sticky; top: env(safe-area-inset-top, 0px); z-index: 3; margin-inline: calc(-1 * var(--gutter)); padding: 4px var(--gutter); border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--sky) 68%, transparent); backdrop-filter: blur(22px); }
+  .section-nav a { position: relative; display: grid; place-items: center; flex: 1; min-height: 48px; text-decoration: none; color: var(--muted); }
+  .section-nav a[aria-current] { font-weight: 600; color: var(--ink); }
+  .section-nav a[aria-current]::after { content: ""; position: absolute; bottom: -4px; width: 2em; height: 3px; border-radius: 4px; background: var(--sun-press); }
+  .settings-page, .review { padding-block: 16px 32px; gap: 20px; }
+  .settings-page .page-header { position: absolute; clip-path: inset(50%); overflow: hidden; width: 1px; height: 1px; }
+  .settings-page .block__title { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+  .settings-page .block__title p { margin: 0; font-size: .94rem; }
+  .settings-page .toggle, .settings-page .setting-row { min-height: 64px; }
+  .settings-page .number { min-width: 0; }
+  .settings-page .fold > .card__title { padding-block: 12px; }
+  .settings-page .segment { padding-inline: 3px; }
+}
 @media (min-width: 900px) {
   .block { grid-template-columns: 180px minmax(0, 1fr); }
   .block__title { padding-top: 20px; }
@@ -713,12 +742,12 @@ input:-webkit-autofill { -webkit-text-fill-color: var(--ink); box-shadow: inset 
 .segment--on { background: var(--solid); color: var(--on-solid); }
 .segment input { position: absolute; opacity: 0; }
 .segment:has(:focus-visible) { outline: 3px solid var(--ring); outline-offset: -5px; }
-.toggle, .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 72px; padding-block: 8px; }
+.toggle, .setting-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; min-height: 72px; padding-block: 8px; }
 .toggle { cursor: pointer; }
 .setting-row > .button { flex: none; }
 .numbers { border-top: 1px solid var(--line); margin-bottom: -16px; }
 .numbers .setting-row + .setting-row { border-top: 1px solid var(--line); }
-.number { flex: none; display: flex; align-items: center; gap: 10px; min-width: 9.5rem; color: var(--muted); }
+.number { flex: 0 1 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-width: 9.5rem; color: var(--muted); }
 .number input { width: 5rem; min-height: 48px; padding: 0 8px; border: 2px solid var(--edge); border-radius: 24px; background: var(--surface); color: var(--ink); text-align: center; appearance: textfield; }
 .number input::-webkit-inner-spin-button { appearance: none; }
 .save-bar { position: sticky; z-index: 4; bottom: max(16px, env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; align-self: center; padding: 8px 8px 8px 24px; border-radius: 34px; background: var(--float); box-shadow: 0 16px 48px -12px var(--shade); animation: rise .3s cubic-bezier(.2, .8, .2, 1); }
@@ -829,7 +858,10 @@ input:-webkit-autofill { -webkit-text-fill-color: var(--ink); box-shadow: inset 
   /* Two rows that scroll sideways, so the sheet leaves the sea in sight. */
   .panel .scenery__tiles { grid-template: auto auto / none; grid-auto-flow: column; grid-auto-columns: max(76px, 3.4em); margin-inline: -20px; padding: 4px 20px; overflow-x: auto; scrollbar-width: none; }
   .panel .scenery__tiles--few { grid-template-rows: auto; }
-  .now--sound .field { min-height: max(440px, calc(100dvh - 128px - var(--on, 0) * 48px)); }
+  .now--sound .field { min-height: max(440px, calc(100dvh - 174px)); }
+  .now--sound:has(.mix-details[open]) .field { min-height: max(440px, calc(100dvh - 416px)); }
+  .now--sound:has(.mix-details[open]) .clock { font-size: clamp(72px, min(21vw, 13dvh), 150px); }
+  .now--sound .panel { max-height: min(100dvh - 24px, max(330px, 50dvh, 100dvh - 238px)); }
   .field__actions { gap: 14px; min-height: 160px; padding-bottom: max(24px, env(safe-area-inset-bottom)); }
   .today { flex: 1; }
   .login-page { flex-direction: column; }
@@ -843,7 +875,6 @@ input:-webkit-autofill { -webkit-text-fill-color: var(--ink); box-shadow: inset 
   .dock__item { gap: 6px; padding-inline: 12px; font-size: 1rem; }
   .now .dock__item--main { min-width: 0; padding-inline: 20px; }
   .dock--even .dock__item--main { order: -1; flex: 0 0 min(100%, 260px); margin-inline: 40px; }
-  .segments--four > div { display: grid; grid-template-columns: 1fr 1fr; }
   .form-actions .button { padding-inline: 14px; }
   .card { padding: 20px 16px; }
   .card--rows { padding-block: 8px; }

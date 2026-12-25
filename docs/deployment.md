@@ -1,8 +1,8 @@
-# 一事生产部署与更新
+# 一事历史 Kubernetes 部署与更新
 
-当前生产环境是 Kubernetes。生产更新只通过 Kite 的 Kubectl Terminal 按本页流程执行；Docker Compose 仅用于本地集成测试和已停止的旧服务器短期回滚，不是生产更新目标。
+新服务器请使用 [Docker Compose 单机部署](compose.md)。以下保留原集群的操作记录，资源状态需重新核实，不要用这些命令更新 Compose 实例。
 
-## 当前生产拓扑
+## 原集群拓扑
 
 - 域名：`https://pomodoro.losenone.cn`
 - Namespace：`kaoyan-pomodoro`
@@ -178,7 +178,7 @@ bash scripts/k8s-restore-backup.sh --plan \
 
 恢复升级前备份会永久丢失该备份之后创建的用户和业务数据。必须先决定接受数据丢失，并保持工作负载停止。`scripts/restore.sh` 只控制遗留 Compose 环境，并要求显式 `--legacy-compose`，不能用于 Kubernetes 生产。
 
-## Docker Compose 的保留边界
+## 历史容器测试与回滚
 
 以下内容继续保留，用于本地集成、Docker smoke 或旧服务器短期回滚参考：
 
@@ -188,7 +188,7 @@ bash scripts/k8s-restore-backup.sh --plan \
 - `scripts/legacy-compose-update.sh`
 - `scripts/restore.sh --legacy-compose ...`
 
-旧服务器容器当前是 stopped 状态。除非进入单独批准的遗留回滚流程，不启动、停止、删除或更新这些容器。当前生产入口是 Traefik Ingress，不是旧 Caddy。
+下列测试和历史回滚操作适用于原环境。新服务器的 Caddy 配置与初始化步骤见 [单机部署](compose.md)。
 
 本地容器集成测试仍可运行：
 

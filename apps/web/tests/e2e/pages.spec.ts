@@ -8,19 +8,22 @@ test('every page works at every size', async ({ browser, page }, testInfo) => {
   const library = `每天背单词 ${suffix}`;
 
   await page.addInitScript(() => {
-    const counters = window as unknown as { loops: number };
+    const counters = window as unknown as { loops: number; cues: number[] };
     counters.loops = 0;
+    counters.cues = [];
     const { start, stop } = AudioBufferSourceNode.prototype;
     AudioBufferSourceNode.prototype.start = function (...args) {
-      counters.loops += 1;
+      if (this.loop) counters.loops += 1;
+      else if (this.buffer) counters.cues.push(this.buffer.duration);
       return start.apply(this, args);
     };
     AudioBufferSourceNode.prototype.stop = function (...args) {
-      counters.loops -= 1;
+      if (this.loop) counters.loops -= 1;
       return stop.apply(this, args);
     };
   });
   const loops = () => page.evaluate(() => (window as unknown as { loops: number }).loops);
+  const cues = () => page.evaluate(() => (window as unknown as { cues: number[] }).cues);
   await page.goto('/');
   await expect(page.getByLabel('用户名')).toBeVisible();
   await capture(page, testInfo, '01-login');
@@ -73,6 +76,7 @@ test('every page works at every size', async ({ browser, page }, testInfo) => {
   await expect(page.getByRole('button', { name: '暂停计时器' })).toBeVisible();
   expect(await loops()).toBe(0);
   await page.getByRole('button', { name: '氛围：静音' }).click();
+  await page.getByText('微调', { exact: true }).click();
   await page.getByRole('button', { name: '雨声', exact: true }).click();
   await expect.poll(loops).toBeGreaterThan(0);
   const rain = await loops();
@@ -83,7 +87,7 @@ test('every page works at every size', async ({ browser, page }, testInfo) => {
   await expect.poll(() => page.locator('.scene__swell').first().evaluate((sea) =>
     sea.getAnimations().some((animation) => animation.effect?.getTiming().iterations === Infinity))).toBe(true);
   await page.getByLabel('海浪大小').fill('0.3');
-  await expect(page.locator('.volumes')).toContainText('轻浪');
+  await expect(page.getByLabel('海浪大小')).toHaveAttribute('aria-valuetext', '轻浪');
   // The waves are as high as the sound is loud.
   const waves = () => page.locator('.scene').evaluate((scene) => scene.style.getPropertyValue('--waves'));
   expect(await waves()).toBe('0.3');
@@ -96,7 +100,26 @@ test('every page works at every size', async ({ browser, page }, testInfo) => {
   await expect(page.locator('.find--seal')).toHaveCount(0);
   await capture(page, testInfo, '05-scenery');
   await page.getByRole('button', { name: '声音', exact: true }).click();
+  await page.getByRole('button', { name: '海岸', exact: true }).click();
+  await page.getByLabel('环境音总音量').fill('38');
+  await expect(page.locator('.scene')).toHaveCSS('--waves', '0.6');
+  await page.getByRole('button', { name: '静音环境音' }).click();
+  await expect.poll(loops).toBe(0);
+  await page.getByRole('button', { name: '恢复环境音' }).click();
+  await expect(page.getByLabel('环境音总音量')).toHaveValue('38');
+  await expect.poll(loops).toBeGreaterThan(0);
+  await page.getByRole('button', { name: '自动', exact: true }).click();
+  await expect(page.getByText(/随本地时段切换/)).toBeVisible();
   await capture(page, testInfo, '05-focus');
+  if (page.viewportSize()!.width > 860) {
+    await expect.poll(() => page.evaluate(() => {
+      const panel = document.querySelector('.panel--mood')!.getBoundingClientRect();
+      return ['.field__task', '.dock'].every((selector) =>
+        document.querySelector(selector)!.getBoundingClientRect().right < panel.left);
+    })).toBe(true);
+  }
+  await page.getByText('微调', { exact: true }).click();
+  await capture(page, testInfo, '05-mix');
   const sky = () => page.locator('.field').evaluate((field) => getComputedStyle(field).backgroundColor);
   const day = await sky();
   await page.emulateMedia({ colorScheme: 'dark' });
@@ -124,34 +147,64 @@ test('every page works at every size', async ({ browser, page }, testInfo) => {
   await capture(page, testInfo, '06-exit');
   await page.getByRole('button', { name: '继续这一段' }).click();
   await exit(page);
+  await expect.poll(cues).toHaveLength(2);
+  const [startSound, stopSound] = await cues();
+  expect(startSound).toBeCloseTo(0.46, 2);
+  expect(stopSound).toBeCloseTo(0.53, 2);
 
   await page.getByRole('link', { name: '回顾' }).click();
   await expect(page.locator('.timeline li').filter({ hasText: long })).toHaveCount(1);
   await capture(page, testInfo, '07-review');
+  const narrow = page.viewportSize()!.width < 900;
+  if (narrow) {
+    await page.getByRole('link', { name: '分析' }).click();
+    await expect(page.getByRole('heading', { name: '时间花在哪' })).toBeVisible();
+    await page.getByRole('link', { name: '风景' }).click();
+  }
   await page.getByRole('button', { name: '布置海面' }).click();
   await expect(page.locator('#scenery')).toBeInViewport();
 
   await page.getByRole('link', { name: '设置' }).click();
+  await expect(page).toHaveURL(/#\/settings$/);
+  await expect(page.getByLabel('自定义专注分钟')).toBeHidden();
+  if (narrow) await capture(page, testInfo, '08-timer');
+  await page.getByRole('radio', { name: '自定义' }).check({ force: true });
+  await expect(page.getByLabel('自定义专注分钟')).toBeVisible();
+  if (narrow) {
+    await page.getByRole('link', { name: '数据', exact: true }).click();
+    await expect(page.getByRole('link', { name: '导出' })).toBeInViewport();
+    await page.getByRole('link', { name: '计时', exact: true }).click();
+    await expect(page.getByLabel('自定义专注分钟')).toBeVisible();
+  }
+  await page.getByRole('button', { name: '撤销', exact: true }).click();
+  if (narrow) await page.getByRole('link', { name: '账号', exact: true }).click();
   await expect(page.getByRole('heading', { name: '账号与设备' })).toBeVisible();
   await expect(page.getByRole('heading', { name: '数据需要处理' })).toHaveCount(0);
+  if (narrow) {
+    await expect(page.getByRole('button', { name: '邀请管理' })).toBeInViewport();
+    await capture(page, testInfo, '08-account');
+    await page.getByText(/^登录过的设备/).click();
+  }
   await page.getByRole('button', { name: /重命名：/ }).first().click();
   await page.getByLabel('设备名称').fill('测试设备');
   await page.getByRole('button', { name: '保存', exact: true }).click();
   await expect(page.getByText('设备名称已更新。')).toBeVisible();
-  await page.getByText('思源宋体', { exact: true }).click();
+  if (narrow) await page.getByRole('link', { name: '外观', exact: true }).click();
+  await page.getByText('宋体', { exact: true }).click();
   const loaded = () => page.evaluate(() => [...document.fonts].some((font) =>
     font.family.includes('Noto Serif SC') && font.status === 'loaded'));
   await expect.poll(loaded).toBe(true);
   await page.reload();
-  await expect(page.getByRole('radio', { name: '思源宋体' })).toBeChecked();
+  await expect(page.getByRole('radio', { name: '宋体' })).toBeChecked();
   await expect.poll(loaded).toBe(true);
-  await page.getByText('霞鹜文楷', { exact: true }).click();
+  await page.getByText('手写体', { exact: true }).click();
   // What was put away stays away, and comes back from here.
   await expect(page.getByRole('button', { name: '海豹', exact: true })).toHaveAttribute('aria-pressed', 'false');
   await page.getByRole('button', { name: '海豹', exact: true }).click();
   await expect(page.getByRole('button', { name: '海豹', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await capture(page, testInfo, '08-settings');
 
+  if (narrow) await page.getByRole('link', { name: '账号', exact: true }).click();
   await page.getByRole('button', { name: '邀请管理' }).click();
   await page.getByRole('button', { name: '有效期' }).click();
   await page.getByRole('option', { name: '1 小时', exact: true }).click();

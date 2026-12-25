@@ -74,9 +74,15 @@ test('production PWA reopens offline from IndexedDB without caching API data', a
     for (const name of await caches.keys())
       for (const request of await (await caches.open(name)).keys())
         if (new URL(request.url).pathname.endsWith('.mp3')) files.push(request.url);
-    return Promise.all(files.map(async (file) => (await (await fetch(file)).arrayBuffer()).byteLength > 50_000));
+    const decoder = new OfflineAudioContext(2, 1, 32_000);
+    return Promise.all(files.map(async (file) => {
+      const buffer = await decoder.decodeAudioData(await (await fetch(file)).arrayBuffer());
+      return { file: new URL(file).pathname, seconds: buffer.duration };
+    }));
   });
-  expect(sounds).toEqual(Array(6).fill(true));
+  expect(sounds).toHaveLength(10);
+  for (const cue of ['start', 'stop', 'focus-bell', 'break-wood', 'rain', 'waves', 'fire', 'wind', 'crickets', 'thunder'])
+    expect(sounds.find(({ file }) => file.includes('/' + cue + '-'))?.seconds).toBeGreaterThan(0.3);
   await context.setOffline(false);
   await expect.poll(async () => {
     await page.reload({ waitUntil: 'domcontentloaded' });
