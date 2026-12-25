@@ -13,7 +13,16 @@ describe('self-hosted deployment configuration', () => {
     expect(script).toContain('APP_ORIGIN=https://$domain');
     expect(script).toContain('cmp -s - .env');
     expect(script).toMatch(/compose config --quiet[\s\S]*up -d .*--wait .*api web[\s\S]*account.js init[\s\S]*account_status\) == initialized[\s\S]*up -d .*--wait .*backup caddy/);
-    expect(script).not.toMatch(/kubectl|git rev-parse|--password|chmod 777/);
+    expect(script).not.toMatch(/kubectl|--password|chmod 777/);
+  });
+
+  it('downloads the matching release before stopping writes, and backs up before switching', () => {
+    const images = read('scripts/lib/compose-images.sh');
+    expect(images).toContain("'%s/monsoonr/kaoyan-pomodoro-%s:sha-%s'");
+    expect(read('scripts/compose-install.sh')).toContain('[[ -e .git ]] || build=1');
+    const script = read('scripts/compose-update.sh');
+    expect(script).toMatch(/pull_release "\$registry"[\s\S]*compose stop api backup[\s\S]*backup\.sh pre-update[\s\S]*use_release "\$registry"[\s\S]*up -d .*--wait .*api web backup/);
+    expect(script).not.toMatch(/kubectl|:latest/);
   });
 
   it('preserves the Compose integration topology without Kubernetes coupling', () => {

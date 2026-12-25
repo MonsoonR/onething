@@ -89,13 +89,15 @@ pnpm exec playwright install chromium
 
 ## 自托管同步版
 
-推荐用 [Docker Compose 单机部署](docs/compose.md)。准备好域名和开放 80、443 端口的 Linux 主机，在解压目录执行以下命令，按提示创建管理员。
+推荐用 [Docker Compose 单机部署](docs/compose.md)。准备好域名和开放 80、443 端口的 Linux 主机，装好 Docker 后执行以下命令，按提示创建管理员。
 
 ```bash
+sudo git clone --depth 1 https://github.com/MonsoonR/onething.git /opt/onething
+cd /opt/onething
 sudo bash scripts/compose-install.sh focus.example.com admin@example.com
 ```
 
-替换示例域名和邮箱。新安装会使用空数据库。旧库迁移先读 [多用户迁移说明](docs/multi-user-migration-runbook.md)。历史 [Kubernetes 操作手册](docs/deployment.md) 和 `scripts/update.sh` 仅供原集群维护使用。
+替换示例域名和邮箱。新安装会使用空数据库。更新用 `git pull` 加 `scripts/compose-update.sh`。旧库迁移先读 [多用户迁移说明](docs/multi-user-migration-runbook.md)。历史 [Kubernetes 操作手册](docs/deployment.md) 和 `scripts/update.sh` 仅供原集群维护使用。
 
 初始化得到的原始账号是管理员。管理员登录后可在“邀请管理”创建一次性链接。本地开发时按用户名安全重置密码：
 

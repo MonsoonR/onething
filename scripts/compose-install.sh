@@ -3,9 +3,24 @@
 set -Eeuo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 fail() { printf '%s\n' "$*" >&2; exit 1; }
-[[ $# == 2 ]] || fail "用法：sudo bash scripts/compose-install.sh 域名 邮箱"
+# shellcheck source=scripts/lib/compose-images.sh
+source scripts/lib/compose-images.sh
+usage="用法：sudo bash scripts/compose-install.sh 域名 邮箱 [--registry 镜像站 | --build]"
+[[ $# -ge 2 ]] || fail "$usage"
 domain=$1
 email=$2
+shift 2
+registry=ghcr.io
+# 解压的源码包没有 git 版本信息，只能在本机构建。
+build=0
+[[ -e .git ]] || build=1
+while (( $# )); do
+  case $1 in
+    --registry) [[ ${2:-} =~ ^[a-z0-9.-]+(:[0-9]+)?$ ]] || fail "$usage"; registry=$2; shift 2 ;;
+    --build) build=1; shift ;;
+    *) fail "$usage" ;;
+  esac
+done
 host_re='^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$'
 [[ $domain =~ $host_re && ${#domain} -le 253 ]] || fail "请填写小写域名，省略 https://、端口和路径。"
 [[ $email =~ ^[A-Za-z0-9._%+-]+@[^@]+$ && ${email#*@} =~ $host_re ]] || fail "请填写证书联系邮箱。"
@@ -41,9 +56,15 @@ prepare_dir backups 10001
 prepare_dir caddy-data 1000
 prepare_dir caddy-config 1000
 
-# Build sequentially to limit peak memory on a small host.
 docker compose pull caddy
-for service in web api backup; do docker compose build "$service"; done
+if (( build )); then
+  # Build sequentially to limit peak memory on a small host.
+  for service in "${ONETHING_COMPONENTS[@]}"; do docker compose build "$service"; done
+else
+  revision=$(git rev-parse HEAD)
+  pull_release "$registry" "$revision" || { pull_help "$revision"; exit 1; }
+  use_release "$registry" "$revision"
+fi
 docker compose up -d --no-build --wait --wait-timeout 150 api web
 account_status() { docker compose exec -T api node dist/cli/account.js status; }
 case "$(account_status)" in
