@@ -1,6 +1,6 @@
 import type { SyncDatabase } from '../db/database';
 import { applyPullPage } from './apply-changes';
-import { applyPushReceipts } from './apply-receipts';
+import { applyPushReceipts, retireCoveredOperations } from './apply-receipts';
 import { cacheConflicts } from './conflicts';
 import {
   AuthRequiredError,
@@ -36,6 +36,7 @@ export class SyncEngine {
   private authenticationGeneration = 0;
   private closed = false;
   private abortController: AbortController | null = null;
+  private cycleStartedAt = 0;
 
   constructor(private readonly dependencies: SyncEngineDependencies) {
     this.lock = dependencies.lock ?? createSyncLock();
@@ -51,7 +52,12 @@ export class SyncEngine {
     return this.requestSync();
   }
 
-  requestAutomaticSync(): Promise<void> {
+  requestAutomaticSync({ foreground = false } = {}): Promise<void> {
+    // A suspended WebView can keep a dead fetch alive across unlock. Stop
+    // waiting for it, then replay the existing queue under the same sync lock.
+    if (this.abortController && !this.authenticationPaused &&
+        this.now().getTime() - this.cycleStartedAt >= (foreground ? 5_000 : 30_000))
+      this.abortController.abort();
     return this.requestSync();
   }
 
@@ -104,6 +110,7 @@ export class SyncEngine {
     if (this.isCycleInvalid(generation)) return;
     const abortController = new AbortController();
     this.abortController = abortController;
+    this.cycleStartedAt = this.now().getTime();
     const signal = abortController.signal;
     this.status.update({
       phase: 'syncing', lastErrorCode: null, lastErrorMessage: null,
@@ -147,6 +154,8 @@ export class SyncEngine {
       }
       await this.pull(userId, signal, generation);
       this.assertCycleCurrent(generation);
+      await retireCoveredOperations(this.dependencies.database, userId);
+      this.assertCycleCurrent(generation);
       try {
         const listed = await this.dependencies.api.listConflicts(signal);
         this.assertCycleCurrent(generation);
@@ -174,7 +183,7 @@ export class SyncEngine {
       this.assertCycleCurrent(generation);
       await this.updateCounts(userId, 'synced', completedAt, generation);
     } catch (error) {
-      if (error !== CYCLE_INVALIDATED && !this.isCycleInvalid(generation)) {
+      if (!signal.aborted && error !== CYCLE_INVALIDATED && !this.isCycleInvalid(generation)) {
         try {
           await this.handleCycleError(error, generation);
         } catch (handlingError) {
@@ -270,21 +279,26 @@ export class SyncEngine {
     const clockUncertaintyMs =
       (timed.requestEndedAt - timed.requestStartedAt) / 2;
     const receivedAt = this.now().toISOString();
-    const timerOperations = await this.dependencies.database.operations
-      .where('userId')
-      .equals(userId)
-      .filter(
-        (row) =>
-          row.entityType === 'activeTimer' &&
-          (row.state === 'pending' || row.state === 'acknowledged'),
-      )
-      .sortBy('sequence');
-    this.assertCycleCurrent(generation);
-    const projectedTimer = projectTimer(timed.data.timer, timerOperations);
+    const { operations, timerCache, metadata: metadataTable } = this.dependencies.database;
     await this.dependencies.database.transaction(
       'rw',
-      [this.dependencies.database.timerCache, this.dependencies.database.metadata],
+      [timerCache, metadataTable, operations],
       async () => {
+        const active = await operations
+          .where('userId')
+          .equals(userId)
+          .filter(
+            (row) =>
+              row.entityType === 'activeTimer' &&
+              (row.state === 'pending' || row.state === 'acknowledged'),
+          )
+          .sortBy('sequence');
+        // The server refused these and has now said which timer counts instead.
+        const settled = active.filter((row) => row.receipt?.status === 'rejected');
+        for (const row of settled)
+          if (row.sequence !== undefined) await operations.delete(row.sequence);
+        const timerOperations = active.filter((row) => !settled.includes(row));
+        const projectedTimer = projectTimer(timed.data.timer, timerOperations);
         await this.dependencies.database.timerCache.put({
           userId,
           serverTimer: timed.data.timer,

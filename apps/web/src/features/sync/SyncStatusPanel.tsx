@@ -86,7 +86,7 @@ export function SyncStatusPanel({
           <details className="sync-issues">
             <summary>查看 {syncIssues.length} 项数据问题</summary>
             <ul>{syncIssues.map((issue) => (
-              <li key={issue.operationId}>这项学习记录暂时无法更新，请稍后重试。</li>
+              <li key={issue.operationId}>这项改动没能保存，已改用其他设备上的内容。</li>
             ))}</ul>
           </details>
         ) : null}
@@ -108,10 +108,12 @@ export function SyncNotice({
   rejectedCount,
   conflictCount,
   onViewIssues,
+  onDismiss,
 }: {
   rejectedCount: number;
   conflictCount: number;
   onViewIssues: () => void;
+  onDismiss: () => void;
 }) {
   const runtime = useRuntime();
   const status = useSyncStatus();
@@ -143,14 +145,21 @@ export function SyncNotice({
             description: '学习记录已保留',
             action: '查看',
           }
-        : status.phase === 'error' || rejectedCount > 0
+        : status.phase === 'error'
           ? {
               kind: 'error',
               title: '同步暂时失败',
               description: '学习记录已保留，请稍后重试',
               action: '重试',
             }
-          : null;
+          : rejectedCount > 0
+            ? {
+                kind: 'error',
+                title: '有改动没能保存',
+                description: `${rejectedCount} 项已改用其他设备上的内容`,
+                action: '知道了',
+              }
+            : null;
 
   if (!notice) return null;
   const retry = notice.action === '重试';
@@ -161,7 +170,7 @@ export function SyncNotice({
         ? <ShieldAlert size={16} />
         : <AlertCircle size={16} />}
     <span><strong>{notice.title}</strong><small>{notice.description}</small></span>
-    <button className="text-link" type="button" onClick={retry ? () => void manualSync() : onViewIssues} disabled={manualBusy}>
+    <button className="text-link" type="button" onClick={retry ? () => void manualSync() : notice.action === '知道了' ? onDismiss : onViewIssues} disabled={manualBusy}>
       {manualBusy ? '正在重试…' : notice.action}
     </button>
   </div>;

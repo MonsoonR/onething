@@ -10,6 +10,7 @@ test('two isolated devices share, race, and reconcile one global timer', async (
   await test.step('shared controls and one interrupted session', async () => {
     await addTask(a, '共享计时');
     await start(a, '共享计时');
+    await sync(a);
     await sync(b);
     await expect(b.getByRole('heading', { level: 1 })).toHaveText('共享计时');
     await b.getByRole('button', { name: '暂停计时器' }).click();

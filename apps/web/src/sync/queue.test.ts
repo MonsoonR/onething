@@ -388,6 +388,29 @@ describe('offline operation queue', () => {
       .toBe(1);
   });
 
+  it('lets go of refused changes but leaves timer questions and other work', async () => {
+    const edit = await queue.createTask(crypto.randomUUID(), {
+      title: 'A', subject: 'Math', defaultPomodoroTarget: 1, defaultTimerPreset: '25-5', notes: null,
+    });
+    const kept = await queue.createTask(crypto.randomUUID(), {
+      title: 'B', subject: 'Math', defaultPomodoroTarget: 1, defaultTimerPreset: '25-5', notes: null,
+    });
+    const timer = await queue.startTimer(TIMER_ID, {
+      dailyTaskId: DAILY_ID, dailyTaskVersion: 1, phase: 'focus', plannedSeconds: 1500,
+    });
+    for (const row of [edit, timer]) {
+      await database.operations.update(row.sequence!, { state: 'rejected' });
+      await database.syncIssues.put({
+        operationId: row.operationId, userId: USER_A, errorCode: 'ENTITY_DELETED',
+        errorMessage: 'refused', operation: row.operation, createdAt: NOW,
+      });
+    }
+    await queue.dismissRefusedChanges();
+    expect((await database.operations.toArray()).map((row) => row.operationId))
+      .toEqual([kept.operationId, timer.operationId]);
+    expect((await database.syncIssues.toArray()).map((row) => row.operationId)).toEqual([timer.operationId]);
+  });
+
   it('retries a compatible stale pause with a new id and current timer version', async () => {
     const timer = activeTimer({ version: 4 });
     await database.timerCache.put({

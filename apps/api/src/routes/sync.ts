@@ -26,8 +26,11 @@ export async function syncRoutes(app: FastifyInstance, services: Services) {
     async (request) => {
       const auth = getAuthenticatedSession(request);
       const body = PushOperationsRequestSchema.parse(request.body);
-      const receipts = body.operations.map((raw, index) => {
-        const parsed = SyncOperationSchema.safeParse(raw);
+      // Older clients do not send it. Their operations count from when they arrive.
+      const header = request.headers['x-device-time'];
+      const deviceNow = typeof header === 'string' && /^\d{12,14}$/.test(header) ? Number(header) : undefined;
+      const operations = body.operations.map((raw) => SyncOperationSchema.safeParse(raw));
+      const receipts = operations.map((parsed, index) => {
         if (!parsed.success)
           return OperationReceiptSchema.parse({
             operationId: null,
@@ -38,7 +41,10 @@ export async function syncRoutes(app: FastifyInstance, services: Services) {
             errorCode: 'MALFORMED_OPERATION',
             errorMessage: 'Operation is malformed',
           });
-        return processor.process(parsed.data, auth.user_id, auth.device_id);
+        return processor.process(parsed.data, auth.user_id, auth.device_id, {
+          deviceNow,
+          later: operations.slice(index + 1).flatMap((next) => next.success ? [next.data] : []),
+        });
       });
       return PushOperationsResponseSchema.parse({
         receipts,

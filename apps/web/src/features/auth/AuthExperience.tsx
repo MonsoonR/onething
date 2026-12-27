@@ -189,7 +189,9 @@ function InviteRegistrationScreen({ token }: { token: string }) {
         password,
         confirmPassword,
       );
-      window.location.hash = '#/home';
+      // The signed-in UI can appear before its first sync finishes. Keep any
+      // navigation the user made while the registration promise was pending.
+      if (inviteTokenFromHash() === token) window.location.hash = '#/home';
     } catch (reason) {
       setError(registrationMessage(reason));
     } finally { setSubmitting(false); }

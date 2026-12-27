@@ -34,7 +34,9 @@ export function useSun(scene: RefObject<HTMLElement | null>, level: number, sky:
       { translate: start, easing: 'ease-in' },
       { translate: below, offset: 0.35, easing: 'cubic-bezier(.2, .7, .2, 1)' },
       { translate: '0 0' },
-    ], 3_200);
-    else disc.animate([{ translate: start }, { translate: '0 0' }], { duration: 1_600, easing: 'cubic-bezier(.45, 0, .2, 1)' });
+    ], { duration: 3_200, composite: 'add' });
+    else disc.animate([{ translate: start }, { translate: '0 0' }], {
+      duration: 1_600, composite: 'add', easing: 'cubic-bezier(.45, 0, .2, 1)',
+    });
   }, [level, plannedSeconds, scene, sky]);
 }

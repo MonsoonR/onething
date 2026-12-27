@@ -75,6 +75,111 @@ describe('server-managed timer synchronization', () => {
       payload,
     });
 
+  describe('what a device did while it was offline', () => {
+    const other = '68888888-8888-4888-8888-888888888888';
+    const minutes = (count: number) => count * 60_000;
+    /** The clock of the device is an hour and a half fast. */
+    const SKEW = minutes(90);
+    const start = (seconds: number, dailyTaskVersion = 1, entityId = timerId) => timerOp('timerStart', 0, {
+      dailyTaskId: daily, dailyTaskVersion, phase: 'focus', plannedSeconds: seconds,
+    }, entityId);
+    /** Sends operations, each with how long ago it happened. */
+    const push = (steps: readonly (readonly [ReturnType<typeof op>, number])[]) => {
+      const deviceNow = now.getTime() + SKEW;
+      const operations = steps.map(([operation, ago]) =>
+        ({ ...operation, createdAt: new Date(deviceNow - ago).toISOString() }));
+      return operations.map((operation, index) => processor().process(operation, user, device, {
+        deviceNow, later: operations.slice(index + 1),
+      }));
+    };
+    const ago = (milliseconds: number) => now.getTime() - milliseconds;
+    const sessions = () => db.sqlite.prepare(`SELECT id,started_at,ended_at,effective_seconds,result
+      FROM focus_sessions ORDER BY started_at`).all();
+    const task = () => db.sqlite.prepare('SELECT status,pomodoro_completed completed FROM daily_tasks WHERE id=?').get(daily);
+    const live = () => db.sqlite.prepare('SELECT id,status,target_end_at target FROM active_timer WHERE deleted_at IS NULL').get();
+
+    it('records a session that began and ended offline when it really was, once', () => {
+      prepareDaily();
+      const steps = [
+        [start(1500), minutes(40)], [timerOp('timerComplete', 1, {}), minutes(15)],
+      ] as const;
+      expect(push(steps).map(({ status }) => status)).toEqual(['applied', 'applied']);
+      const recorded = [{
+        id: timerId, started_at: ago(minutes(40)), ended_at: ago(minutes(15)), effective_seconds: 1500, result: 'completed',
+      }];
+      expect(sessions()).toEqual(recorded);
+      expect(task()).toEqual({ status: 'awaiting_confirmation', completed: 1 });
+      expect(live()).toBeUndefined();
+      // The answer got lost and the device sends everything again.
+      expect(push(steps).map(({ status }) => status)).toEqual(['duplicate', 'duplicate']);
+      expect(sessions()).toEqual(recorded);
+    });
+
+    it('goes on with a session that is still running', () => {
+      prepareDaily();
+      push([[start(1500), minutes(10)]]);
+      expect(live()).toMatchObject({ status: 'running', target: now.getTime() + minutes(15) });
+    });
+
+    it('leaves out the pause and what came after leaving', () => {
+      prepareDaily();
+      push([
+        [start(1500), minutes(60)],
+        [timerOp('timerPause', 1, { reason: 'break' }), minutes(50)],
+        [timerOp('timerResume', 2, {}), minutes(45)],
+        [timerOp('timerExit', 3, { reason: 'left' }), minutes(40)],
+      ]);
+      expect(sessions()).toEqual([{
+        id: timerId, started_at: ago(minutes(60)), ended_at: ago(minutes(40)), effective_seconds: 900, result: 'interrupted',
+      }]);
+      expect(task()).toEqual({ status: 'pending', completed: 0 });
+    });
+
+    it('takes a pause of a shared timer from when it was made', () => {
+      prepareDaily();
+      push([[start(1500), 0]]);
+      now = new Date(now.getTime() + minutes(30));
+      expect(push([[timerOp('timerPause', 1, { reason: 'break' }), minutes(20)]])[0]).toMatchObject({ status: 'applied' });
+      push([[timerOp('timerExit', 2, { reason: 'left' }), 0]]);
+      expect(sessions()).toMatchObject([{ effective_seconds: 600 }]);
+    });
+
+    it('adds a past session while another device has moved on to the next one', () => {
+      prepareDaily();
+      push([[start(1500, 1, other), minutes(5)]]);
+      const running = live();
+      const receipts = push([
+        [start(1500), minutes(40)], [timerOp('timerComplete', 1, {}), minutes(15)],
+      ]);
+      expect(receipts).toMatchObject([
+        { status: 'applied', entityVersion: 1 }, { status: 'duplicate', entityVersion: 2 },
+      ]);
+      expect(sessions()).toMatchObject([{ id: timerId, started_at: ago(minutes(40)), result: 'completed' }]);
+      expect(live()).toEqual(running);
+      expect(task()).toEqual({ status: 'active', completed: 1 });
+      // The device forgets its own timer only when it hears that it is gone.
+      expect(db.sqlite.prepare(`SELECT version,change_type FROM sync_changes WHERE entity_id=?
+        AND entity_type='activeTimer'`).all(timerId)).toEqual([{ version: 2, change_type: 'delete' }]);
+      now = new Date(now.getTime() + minutes(20));
+      expect(push([[timerOp('timerComplete', 1, {}, other), 0]])[0]).toMatchObject({ status: 'applied' });
+      expect(task()).toEqual({ status: 'awaiting_confirmation', completed: 2 });
+    });
+
+    it('does not count the same time twice', () => {
+      prepareDaily();
+      push([[start(1500, 1, other), minutes(30)]]);
+      const both = [[start(1500, 1), minutes(40)], [timerOp('timerComplete', 1, {}), minutes(15)]] as const;
+      expect(push(both)).toMatchObject([
+        { status: 'rejected', errorCode: 'TIMER_ALREADY_ACTIVE' }, { status: 'rejected', errorCode: 'TIMER_NOT_ACTIVE' },
+      ]);
+      push([[timerOp('timerExit', 1, { reason: 'left' }, other), 0]]);
+      const version = (db.sqlite.prepare('SELECT version FROM daily_tasks WHERE id=?').get(daily) as { version: number }).version;
+      expect(push([[start(1500, version), minutes(40)]])[0])
+        .toMatchObject({ status: 'rejected', errorCode: 'TIMER_OVERLAPS_SESSION' });
+      expect(sessions()).toHaveLength(1);
+    });
+  });
+
   it('syncs start, pause, resume and exit with duplicate and semantic retries', () => {
     prepareDaily();
     const p = processor();
@@ -346,6 +451,19 @@ describe('server-managed timer synchronization', () => {
     ).toMatchObject({ status: 'applied', entityVersion: 2 });
     expect(counts().changes).toBe(changeCount);
     expect(db.sqlite.prepare('SELECT count(*) n FROM focus_sessions').get()).toEqual({ n: 1 });
+  });
+
+  it('records when a session ended, not when a locked device reported it', () => {
+    prepareDaily();
+    const p = processor();
+    p.process(timerOp('timerStart', 0, {
+      dailyTaskId: daily, dailyTaskVersion: 1, phase: 'focus', plannedSeconds: 60,
+    }), user, device);
+    const started = now.getTime();
+    now = new Date(started + 40 * 60_000);
+    expect(p.process(timerOp('timerComplete', 1, {}), user, device)).toMatchObject({ status: 'applied' });
+    expect(db.sqlite.prepare('SELECT ended_at,created_at,effective_seconds FROM focus_sessions').get())
+      .toEqual({ ended_at: started + 60_000, created_at: now.getTime(), effective_seconds: 60 });
   });
 
   it('rolls back timer state, task state and changes when receipt insertion fails', () => {

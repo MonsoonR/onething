@@ -58,6 +58,16 @@ function issue(row: OperationRow, errorCode: string): SyncIssueRow {
 }
 
 describe('timer view model', () => {
+  it('does not complete a new break with a late operation from the previous focus', () => {
+    const finish = timerOperation('timerComplete', {});
+    const next = activeTimer({ id: crypto.randomUUID(), phase: 'short_break' });
+    expect(buildTimerViewModel({
+      serverTimer: next, operations: [finish], syncIssues: [],
+    })).toMatchObject({ state: 'running', timer: { id: next.id }, pending: true });
+    expect(buildTimerViewModel({
+      serverTimer: null, operations: [finish], syncIssues: [],
+    })).toMatchObject({ state: 'none', timer: null, pending: true });
+  });
   it('represents confirmed running and paused timers', () => {
     expect(buildTimerViewModel({
       serverTimer: activeTimer(), operations: [], syncIssues: [],

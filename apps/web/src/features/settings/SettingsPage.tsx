@@ -11,6 +11,9 @@ import { CC_BY_URL, CREDITS } from './credits';
 import { FontPicker } from './FontPicker';
 import { playChime, prepareSound, requestNotifications } from '../timer/alerts';
 
+/** The Android and HarmonyOS apps cannot save downloads or show web notifications. */
+const NATIVE = import.meta.env.MODE === 'mobile';
+
 type Editable = Pick<Settings, 'defaultPreset' | 'customFocusMinutes' |
   'customShortBreakMinutes' | 'customLongBreakMinutes' | 'longBreakInterval' |
   'soundEnabled' | 'notificationsEnabled'>;
@@ -87,7 +90,7 @@ export function SettingsPage({ section, settings, conflicts, sync, scenery, isAd
             setDraft({ ...draft, soundEnabled: event.target.checked });
             if (event.target.checked) { prepareSound(); playChime('start'); }
           }} /></label>
-          <label className="toggle"><span><strong>桌面通知</strong></span><input type="checkbox" aria-label="桌面通知" checked={draft.notificationsEnabled} onChange={(event) => void toggleNotifications(event.target.checked)} /></label>
+          {NATIVE ? null : <label className="toggle"><span><strong>桌面通知</strong></span><input type="checkbox" aria-label="桌面通知" checked={draft.notificationsEnabled} onChange={(event) => void toggleNotifications(event.target.checked)} /></label>}
         </div>
       </Block>
       {changed ? <div className="save-bar">
@@ -105,7 +108,7 @@ export function SettingsPage({ section, settings, conflicts, sync, scenery, isAd
       <Block title="数据">
         <div className="card card--rows">
           {sync}
-          <div className="setting-row"><span><strong>导出我的数据</strong></span><a className="button button--outline button--small" href="/api/export" download>导出</a></div>
+          <div className="setting-row"><span><strong>导出我的数据</strong>{NATIVE ? <small>请在电脑网页的设置里导出</small> : null}</span>{NATIVE ? null : <a className="button button--outline button--small" href="/api/export" download>导出</a>}</div>
         </div>
       </Block>
     </div>

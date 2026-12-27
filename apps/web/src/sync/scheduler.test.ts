@@ -86,6 +86,19 @@ describe('sync scheduler', () => {
     expect(engine.requestAutomaticSync).not.toHaveBeenCalled();
   });
 
+  it('refreshes after unlock or page restoration and removes resume listeners', () => {
+    scheduler.start();
+    documentValue.emit('visibilitychange');
+    windowValue.emit('pageshow');
+    windowValue.emit('focus');
+    expect(engine.requestAutomaticSync).toHaveBeenCalledTimes(3);
+    expect(engine.requestAutomaticSync).toHaveBeenCalledWith({ foreground: true });
+    scheduler.stop();
+    windowValue.emit('pageshow');
+    windowValue.emit('focus');
+    expect(engine.requestAutomaticSync).toHaveBeenCalledTimes(3);
+  });
+
   it('skips periodic network requests while known offline', () => {
     scheduler = new SyncScheduler({
       engine,

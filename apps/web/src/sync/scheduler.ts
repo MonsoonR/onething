@@ -1,8 +1,8 @@
 import type { SyncEngine } from './engine';
 
 interface WindowLike {
-  addEventListener(type: 'online', listener: () => void): void;
-  removeEventListener(type: 'online', listener: () => void): void;
+  addEventListener(type: 'online' | 'pageshow' | 'focus', listener: () => void): void;
+  removeEventListener(type: 'online' | 'pageshow' | 'focus', listener: () => void): void;
 }
 interface DocumentLike {
   visibilityState: DocumentVisibilityState;
@@ -36,7 +36,7 @@ export class SyncScheduler {
   };
   private readonly foreground = (): void => {
     if (this.dependencies.document.visibilityState === 'visible')
-      void this.dependencies.engine.requestAutomaticSync();
+      void this.dependencies.engine.requestAutomaticSync({ foreground: true });
   };
   private readonly enqueued = (): void => {
     void this.dependencies.engine.requestAutomaticSync();
@@ -53,6 +53,8 @@ export class SyncScheduler {
     if (this.started) return;
     this.started = true;
     this.dependencies.window.addEventListener('online', this.online);
+    this.dependencies.window.addEventListener('pageshow', this.foreground);
+    this.dependencies.window.addEventListener('focus', this.foreground);
     this.dependencies.document.addEventListener(
       'visibilitychange',
       this.foreground,
@@ -74,6 +76,8 @@ export class SyncScheduler {
     if (!this.started) return;
     this.started = false;
     this.dependencies.window.removeEventListener('online', this.online);
+    this.dependencies.window.removeEventListener('pageshow', this.foreground);
+    this.dependencies.window.removeEventListener('focus', this.foreground);
     this.dependencies.document.removeEventListener(
       'visibilitychange',
       this.foreground,

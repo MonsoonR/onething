@@ -88,10 +88,12 @@ describe('authentication experience', () => {
     await runtime.closed();
   });
 
-  it('registers from an invite link and never displays the token', async () => {
+  it.each(['#/home', '#/settings'])('registers without exposing the token and respects %s', async (destination) => {
     const token = 'A'.repeat(43);
     window.location.hash = `#/invite/${token}`;
     const { runtime, api, resumeAfterAuthentication } = setup();
+    if (destination === '#/settings')
+      resumeAfterAuthentication.mockImplementationOnce(async () => { window.location.hash = destination; });
     const user = userEvent.setup();
     const view = render(<RuntimeProvider runtime={runtime}><AuthExperience><p>应用内容</p></AuthExperience></RuntimeProvider>);
     expect(await screen.findByRole('heading', { name: '创建账号' })).toBeTruthy();
@@ -107,6 +109,7 @@ describe('authentication experience', () => {
       'secure password 123',
       'secure password 123',
     );
+    await waitFor(() => expect(window.location.hash).toBe(destination));
     expect(resumeAfterAuthentication).toHaveBeenCalledTimes(1);
     view.unmount();
     await runtime.closed();

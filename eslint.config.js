@@ -7,6 +7,9 @@ export default tseslint.config(
     ignores: [
       '**/node_modules/**',
       '**/dist/**',
+      '**/dist-mobile/**',
+      'mobile/**/build/**',
+      'mobile/harmony/entry/src/main/resources/rawfile/**',
       '**/coverage/**',
       '**/playwright-report/**',
       '**/test-results/**',

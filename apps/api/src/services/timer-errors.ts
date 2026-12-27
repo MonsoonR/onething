@@ -12,6 +12,7 @@ export type TimerErrorCode =
   | 'DAILY_TASK_NOT_AVAILABLE'
   | 'INVALID_DAILY_TASK_STATE'
   | 'ACTIVE_TIMER_TASK_LOCKED'
+  | 'TIMER_OVERLAPS_SESSION'
   | 'SERVER_TIME_MOVED_BACKWARDS';
 
 const messages: Record<TimerErrorCode, string> = {
@@ -26,6 +27,7 @@ const messages: Record<TimerErrorCode, string> = {
   DAILY_TASK_NOT_AVAILABLE: 'Daily task is not available',
   INVALID_DAILY_TASK_STATE: 'Daily task state does not allow this timer',
   ACTIVE_TIMER_TASK_LOCKED: 'Daily task is locked by an active timer',
+  TIMER_OVERLAPS_SESSION: 'Another device recorded a session at that time',
   SERVER_TIME_MOVED_BACKWARDS: 'Server time moved backwards',
 };
 

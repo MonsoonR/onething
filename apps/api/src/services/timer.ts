@@ -43,6 +43,16 @@ export interface TimerDependencies extends ServiceDependencies {
   insertSession?: typeof insertFocusSession;
 }
 
+/** How far two devices' clocks may disagree before two sessions count as being at the same time. */
+const OVERLAP_TOLERANCE_MS = 10_000;
+
+/** One thing a device did to a timer, and when that was in server time. */
+export interface TimerStep {
+  type: 'timerPause' | 'timerResume' | 'timerComplete' | 'timerExit';
+  at: number;
+  reason: string | null;
+}
+
 export interface StartTimerResult {
   outcome: 'started' | 'existing';
   timer: ActiveTimer;
@@ -199,11 +209,21 @@ export function createTimerService(deps: TimerDependencies) {
     return { outcome: 'alreadyFinalized', focusSession: session, serverTime };
   };
 
+  /** When something happened: never in the future, and never before what came first. */
+  const occurred = (at: number | undefined, now: number, earliest = 0) =>
+    Math.max(earliest, Math.min(at ?? now, now));
+  /** Whether another device was already focusing for some of this time. */
+  const overlapsFocus = (userId: string, id: string, from: number, until: number) =>
+    deps.sqlite.prepare(`SELECT 1 FROM focus_sessions WHERE user_id=? AND id<>? AND phase='focus'
+      AND deleted_at IS NULL AND ended_at>? AND started_at<? LIMIT 1`)
+      .get(userId, id, from + OVERLAP_TOLERANCE_MS, until - OVERLAP_TOLERANCE_MS) !== undefined;
+
   const finalize = (
     userId: string,
     timerId: string,
     input: CompleteTimerRequest | ExitTimerRequest,
     result: 'completed' | 'interrupted',
+    at?: number,
   ): FinalizationResult =>
     deps.sqlite.transaction(() => {
       const now = serverNow();
@@ -221,8 +241,9 @@ export function createTimerService(deps: TimerDependencies) {
         result === 'interrupted'
           ? (input as ExitTimerRequest).reason
           : row.interruption_reason;
+      const leftAt = occurred(at, now.milliseconds, row.paused_at ?? row.started_at);
       const reference =
-        row.status === 'paused' ? (row.paused_at as number) : now.milliseconds;
+        row.status === 'paused' ? (row.paused_at as number) : leftAt;
       const secondsRemaining = Math.ceil(
         Math.max(0, row.target_end_at - reference) / 1000,
       );
@@ -287,7 +308,9 @@ export function createTimerService(deps: TimerDependencies) {
         plannedSeconds: row.planned_seconds,
         effectiveSeconds,
         startedAt: row.started_at,
-        endedAt: now.milliseconds,
+        // A device may report the end long after it, such as once a tablet is unlocked.
+        endedAt: result === 'completed' ? row.target_end_at : leftAt,
+        recordedAt: now.milliseconds,
         result,
         interruptionReason,
       };
@@ -341,9 +364,12 @@ export function createTimerService(deps: TimerDependencies) {
         serverTime: now.iso,
       };
     },
-    startTimer(userId: string, input: StartTimerRequest): StartTimerResult {
+    /** `at` is when the person pressed start, `until` when the session was over if that is known. */
+    startTimer(userId: string, input: StartTimerRequest, at?: number, until?: number): StartTimerResult {
       return deps.sqlite.transaction(() => {
         const now = serverNow();
+        const startedAt = occurred(at, now.milliseconds);
+        const targetEndAt = startedAt + input.plannedSeconds * 1000;
         const current = getLiveTimerRow(userId);
         if (current)
           return {
@@ -365,6 +391,9 @@ export function createTimerService(deps: TimerDependencies) {
         // reached its target or was already completed.
         if (input.phase === 'focus' && daily.status !== 'pending')
           throw new TimerError('INVALID_DAILY_TASK_STATE');
+        if (input.phase === 'focus' && overlapsFocus(
+          userId, input.id, startedAt, Math.min(until ?? targetEndAt, now.milliseconds),
+        )) throw new TimerError('TIMER_OVERLAPS_SESSION');
         if (input.phase === 'focus') {
           const updated = deps.sqlite.prepare(`UPDATE daily_tasks SET status='active',
             version=version+1,updated_at=? WHERE id=? AND user_id=?
@@ -387,8 +416,7 @@ export function createTimerService(deps: TimerDependencies) {
           updated_at,deleted_at
         ) VALUES (?,1,?,?,?,?,?,'running',?,?,?,NULL,0,NULL,1,?,?,NULL)`).run(
           input.id,userId,input.dailyTaskId,daily.title,daily.subject,input.phase,
-          input.plannedSeconds,now.milliseconds,
-          now.milliseconds + input.plannedSeconds * 1000,
+          input.plannedSeconds,startedAt,targetEndAt,
           now.milliseconds,now.milliseconds,
         );
         const timer = serializeActiveTimer(requireLive(userId, input.id));
@@ -396,20 +424,123 @@ export function createTimerService(deps: TimerDependencies) {
         return { outcome: 'started' as const, timer, serverTime: now.iso };
       }).immediate();
     },
-    pauseTimer(userId: string, timerId: string, input: PauseTimerRequest) {
+    /**
+     * Records a session that began and ended while its device was offline, although the
+     * tasks or the running timer have changed since. Returns the version of the timer
+     * after its last step, or null when it is not over or was at the same time as another one.
+     */
+    recordPastSession(
+      userId: string,
+      input: Omit<StartTimerRequest, 'dailyTaskVersion'>,
+      at: number,
+      steps: readonly TimerStep[],
+    ): number | null {
+      return deps.sqlite.transaction(() => {
+        const now = serverNow();
+        if (getTimerRow(userId, input.id) || getFocusSession(deps.sqlite, userId, input.id)) return null;
+        const startedAt = occurred(at, now.milliseconds);
+        let targetEndAt = startedAt + input.plannedSeconds * 1000;
+        let pausedAt: number | null = null;
+        let last = startedAt;
+        let endedAt: number | null = null;
+        let result: 'completed' | 'interrupted' = 'completed';
+        let reason: string | null = null;
+        for (const step of steps) {
+          if (endedAt !== null) return null;
+          last = occurred(step.at, now.milliseconds, last);
+          if (step.type === 'timerPause') {
+            if (pausedAt !== null || last >= targetEndAt) return null;
+            pausedAt = last;
+            reason = step.reason;
+          } else if (step.type === 'timerResume') {
+            if (pausedAt === null) return null;
+            targetEndAt += last - pausedAt;
+            pausedAt = null;
+          } else if (step.type === 'timerComplete') {
+            if (pausedAt !== null || now.milliseconds < targetEndAt) return null;
+            endedAt = targetEndAt;
+          } else {
+            endedAt = last;
+            result = 'interrupted';
+            reason = step.reason;
+          }
+        }
+        let version = steps.length + 1;
+        if (endedAt === null) {
+          // Nobody was there to end it, but its time is up.
+          if (pausedAt !== null || now.milliseconds < targetEndAt) return null;
+          endedAt = targetEndAt;
+          version += 1;
+        }
+        const live = getLiveTimerRow(userId);
+        if (input.phase === 'focus' && (overlapsFocus(userId, input.id, startedAt, endedAt) ||
+            (live?.phase === 'focus' && live.started_at < endedAt - OVERLAP_TOLERANCE_MS)))
+          return null;
+        const daily = getDaily(userId, input.dailyTaskId);
+        if (!daily || daily.deleted_at !== null) return null;
+        const left = Math.ceil(Math.max(0, targetEndAt - (pausedAt ?? endedAt)) / 1000);
+        const session = insertSession(deps.sqlite, {
+          id: input.id,
+          userId,
+          dailyTaskId: input.dailyTaskId,
+          taskTitle: daily.title,
+          subject: daily.subject,
+          phase: input.phase,
+          plannedSeconds: input.plannedSeconds,
+          effectiveSeconds: result === 'completed'
+            ? input.plannedSeconds : Math.max(0, input.plannedSeconds - left),
+          startedAt,
+          endedAt,
+          recordedAt: now.milliseconds,
+          result,
+          interruptionReason: reason,
+        });
+        write(deps.sqlite, {
+          userId,
+          entityType: 'focusSession',
+          entityId: session.id,
+          version: 1,
+          changeType: 'upsert',
+          payload: session,
+          changedAt: now.milliseconds,
+        });
+        if (input.phase === 'focus' && result === 'completed') {
+          const completed = daily.pomodoro_completed + 1;
+          // A task that is running elsewhere or was ticked off stays as it is.
+          const status = daily.status === 'pending' && completed >= daily.pomodoro_target
+            ? 'awaiting_confirmation' : daily.status;
+          deps.sqlite.prepare(`UPDATE daily_tasks SET pomodoro_completed=?,status=?,
+            version=version+1,updated_at=? WHERE id=? AND user_id=?`)
+            .run(completed, status, now.milliseconds, daily.id, userId);
+          writeDaily(userId, daily.id, now.milliseconds);
+        }
+        write(deps.sqlite, {
+          userId,
+          entityType: 'activeTimer',
+          entityId: input.id,
+          version,
+          changeType: 'delete',
+          payload: null,
+          changedAt: now.milliseconds,
+        });
+        return version;
+      }).immediate();
+    },
+    pauseTimer(userId: string, timerId: string, input: PauseTimerRequest, at?: number) {
       return deps.sqlite.transaction(() => {
         const now = serverNow();
         const row = requireLive(userId, timerId);
         requireVersion(row, input.expectedVersion, now.iso);
         assertServerTimeNotMovedBackwards(row, now.milliseconds);
         if (row.status !== 'running') throw new TimerError('INVALID_TIMER_STATE');
-        if (now.milliseconds >= row.target_end_at)
+        const pausedAt = occurred(at, now.milliseconds, row.started_at);
+        if (pausedAt >= row.target_end_at)
           throw new TimerError('TIMER_ALREADY_ELAPSED');
         const updated = deps.sqlite.prepare(`UPDATE active_timer SET status='paused',paused_at=?,
           interruption_reason=?,version=version+1,updated_at=?
           WHERE id=? AND user_id=? AND version=? AND status='running'
             AND deleted_at IS NULL`).run(
-          now.milliseconds,input.reason,now.milliseconds,timerId,userId,row.version,
+          pausedAt,input.reason,now.milliseconds,timerId,userId,row.version,
         );
         assertTimerUpdateApplied(
           userId,
@@ -423,7 +554,7 @@ export function createTimerService(deps: TimerDependencies) {
         return { timer, serverTime: now.iso };
       })();
     },
-    resumeTimer(userId: string, timerId: string, input: ResumeTimerRequest) {
+    resumeTimer(userId: string, timerId: string, input: ResumeTimerRequest, at?: number) {
       return deps.sqlite.transaction(() => {
         const now = serverNow();
         const row = requireLive(userId, timerId);
@@ -431,9 +562,7 @@ export function createTimerService(deps: TimerDependencies) {
         assertServerTimeNotMovedBackwards(row, now.milliseconds);
         if (row.status !== 'paused' || row.paused_at === null)
           throw new TimerError('INVALID_TIMER_STATE');
-        const pauseDuration = now.milliseconds - row.paused_at;
-        if (pauseDuration < 0)
-          throw new TimerError('SERVER_TIME_MOVED_BACKWARDS');
+        const pauseDuration = occurred(at, now.milliseconds, row.paused_at) - row.paused_at;
         const updated = deps.sqlite.prepare(`UPDATE active_timer SET status='running',
           paused_at=NULL,target_end_at=target_end_at+?,
           accumulated_paused_seconds=accumulated_paused_seconds+?,
@@ -457,8 +586,8 @@ export function createTimerService(deps: TimerDependencies) {
     completeTimer(userId: string, timerId: string, input: CompleteTimerRequest) {
       return finalize(userId, timerId, input, 'completed');
     },
-    exitTimer(userId: string, timerId: string, input: ExitTimerRequest) {
-      return finalize(userId, timerId, input, 'interrupted');
+    exitTimer(userId: string, timerId: string, input: ExitTimerRequest, at?: number) {
+      return finalize(userId, timerId, input, 'interrupted', at);
     },
   };
 }
