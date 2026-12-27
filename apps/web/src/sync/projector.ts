@@ -118,7 +118,8 @@ export function projectEntity(
         current = null;
         continue;
       }
-      if (!current) throw new Error('Task mutation has no projection base');
+      // Its creation was refused or another device deleted it. The server answers for the change itself.
+      if (!current) continue;
       const task = current as Task | LocalTask;
       if (operation.operationType === 'update') {
         const result = changedPatch(task, operation.payload);
@@ -149,7 +150,7 @@ export function projectEntity(
         current = null;
         continue;
       }
-      if (!current) throw new Error('Daily task mutation has no projection base');
+      if (!current) continue;
       const daily = current as DailyTask | LocalDailyTask;
       if (operation.operationType === 'update') {
         const result = changedPatch(daily, operation.payload);
@@ -212,7 +213,9 @@ export function projectTimer(
         reason: null,
       };
     } else {
-      if (!current) throw new Error('Timer mutation has no projection base');
+      // A pull can outpace an in-flight completion (or return the next break).
+      // Leave the operation queued for its receipt, never project it onto another timer.
+      if (!current || current.id !== operation.entityId) continue;
       let targetEndAt: string = current.targetEndAt;
       let pausedAt: string | null = current.pausedAt;
       let reason: string | null = 'reason' in current ? current.reason :

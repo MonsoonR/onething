@@ -73,6 +73,64 @@ async function reproject(
   }
 }
 
+/** What another device did first, or a clock that was slightly ahead. */
+const OVERTAKEN = new Set([
+  'TIMER_ALREADY_FINALIZED', 'TIMER_NOT_ACTIVE', 'STALE_TIMER_VERSION', 'INVALID_TIMER_STATE',
+]);
+
+/**
+ * The app itself completes timers and starts breaks. When the server refuses one
+ * because another device was faster, its timer is the answer; nobody has to be asked.
+ */
+async function settlesItself(
+  database: SyncDatabase,
+  { operation, userId, entityId }: OperationRow,
+  errorCode: string,
+): Promise<boolean> {
+  if (operation.operationType === 'timerStart') return operation.payload.phase !== 'focus';
+  if (operation.operationType !== 'timerComplete') return false;
+  if (errorCode !== 'TIMER_NOT_ELAPSED') return OVERTAKEN.has(errorCode);
+  // A session that was started offline only begins to count on the server now. That needs an explanation.
+  const replica = await database.replicas.get(replicaKey(userId, 'activeTimer', entityId));
+  const cache = await database.timerCache.get(userId);
+  return Boolean(replica?.serverValue) || cache?.serverTimer?.id === entityId;
+}
+
+/**
+ * Drops accepted operations whose result was already pulled, because another device
+ * had made the same change. No second change follows, so nothing else would remove them.
+ */
+export async function retireCoveredOperations(
+  database: SyncDatabase,
+  userId: string,
+): Promise<void> {
+  await database.transaction(
+    'rw',
+    [database.operations, database.replicas, database.metadata, database.timerCache],
+    async () => {
+      const accepted = await database.operations.where('userId').equals(userId)
+        .filter((row) => row.state === 'acknowledged').toArray();
+      let retired = false;
+      for (const row of accepted) {
+        const version = row.receipt?.entityVersion;
+        if (row.sequence === undefined || typeof version !== 'number' ||
+            row.receipt?.status === 'rejected') continue;
+        const replica = await database.replicas.get(
+          replicaKey(userId, row.entityType, row.entityId),
+        );
+        if (!replica || replica.serverVersion < version) continue;
+        await database.operations.delete(row.sequence);
+        await reproject(database, row);
+        retired = true;
+      }
+      if (!retired) return;
+      const metadata = await database.getOrCreateMetadata(userId);
+      const pendingCount = await database.countPendingOperations(userId);
+      await database.metadata.put({ ...metadata, pendingCount });
+    },
+  );
+}
+
 export async function applyPushReceipts(
   database: SyncDatabase,
   userId: string,
@@ -117,6 +175,11 @@ export async function applyPushReceipts(
             state: 'conflict', receipt, conflictId: receipt.conflictId,
             lastError: null,
           });
+        } else if (await settlesItself(database, row, receipt.errorCode)) {
+          // Kept until the current timer is known, or it would be sent again meanwhile.
+          await database.operations.update(row.sequence, {
+            state: 'acknowledged', receipt, lastError: null,
+          });
         } else {
           await database.operations.update(row.sequence, {
             state: 'rejected', receipt,
@@ -134,13 +197,7 @@ export async function applyPushReceipts(
             createdAt: now,
           });
         }
-        await reproject(database, { ...row,
-          state:
-            receipt.status === 'applied' || receipt.status === 'duplicate'
-              ? 'acknowledged'
-              : receipt.status,
-          receipt,
-        });
+        await reproject(database, row);
       }
       const metadata = await database.getOrCreateMetadata(userId);
       const pendingCount = await database.countPendingOperations(userId);

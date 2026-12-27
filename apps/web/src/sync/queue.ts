@@ -450,6 +450,24 @@ export class OfflineOperationQueue {
     );
   }
 
+  /** Lets go of refused changes. The lists already show what the server has instead. */
+  async dismissRefusedChanges(): Promise<void> {
+    await this.database.transaction(
+      'rw',
+      [this.database.operations, this.database.syncIssues],
+      async () => {
+        const refused = await this.database.operations.where('userId').equals(this.userId)
+          .filter((row) => row.state === 'rejected' && row.entityType !== 'activeTimer')
+          .toArray();
+        for (const row of refused) {
+          if (row.sequence !== undefined) await this.database.operations.delete(row.sequence);
+          await this.database.syncIssues.where('[userId+operationId]')
+            .equals([this.userId, row.operationId]).delete();
+        }
+      },
+    );
+  }
+
   async retryTimerOperation(operationId: string): Promise<OperationRow> {
     const original = await this.database.operations
       .where('[userId+operationId]')

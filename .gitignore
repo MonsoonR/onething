@@ -1,5 +1,16 @@
 node_modules/
 dist/
+dist-mobile/
+/mobile/harmony/entry/src/main/resources/rawfile/web/
+/mobile/harmony/entry/src/main/resources/rawfile/origin.txt
+/mobile/harmony/**/build/
+/mobile/harmony/**/.hvigor/
+/mobile/harmony/**/oh_modules/
+/mobile/harmony/.idea/
+/mobile/harmony/local.properties
+/mobile/harmony/**/oh-package-lock.json5
+/mobile/harmony/signing/
+/mobile/android/build/
 test-results/
 playwright-report/
 /.worktrees/

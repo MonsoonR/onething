@@ -16,7 +16,7 @@ import { SettingsPage } from './features/settings/SettingsPage';
 import { SyncNotice, SyncStatusPanel } from './features/sync/SyncStatusPanel';
 import { Library } from './features/tasks/Library';
 import { TaskForm, type TaskInput } from './features/tasks/TaskForm';
-import { notify, playChime, prepareSound, warmChimes } from './features/timer/alerts';
+import { notify, playChime, prepareSound, resumeSound, warmChimes } from './features/timer/alerts';
 import { useAmbient } from './features/timer/ambient';
 import { planBreak } from './features/timer/auto-break';
 import { useTimerCompletion } from './features/timer/use-timer-completion';
@@ -114,9 +114,11 @@ function AppContent() {
     };
     window.addEventListener('pointerdown', unlock);
     window.addEventListener('keydown', unlock);
+    document.addEventListener('visibilitychange', resumeSound);
     return () => {
       window.removeEventListener('pointerdown', unlock);
       window.removeEventListener('keydown', unlock);
+      document.removeEventListener('visibilitychange', resumeSound);
     };
   }, [effective.soundEnabled]);
 
@@ -300,7 +302,13 @@ function AppContent() {
       onClick={(event) => { event.preventDefault(); go(key); }}
     >{label}{key === 'now' && timer && route !== 'now' ? ` ${timerState.clockText}` : ''}</a>)}</nav>
   </header>;
-  const notice = <SyncNotice rejectedCount={data.rejectedCount} conflictCount={data.openConflictCount} onViewIssues={() => go('settings', 'data')} />;
+  const notice = <SyncNotice
+    // A refused timer change has its own question on the first page.
+    rejectedCount={data.syncIssues.filter((issue) => issue.operation.entityType !== 'activeTimer').length}
+    conflictCount={data.openConflictCount}
+    onViewIssues={() => go('settings', 'data')}
+    onDismiss={() => void run(() => queue.dismissRefusedChanges())}
+  />;
 
   let page: React.ReactNode;
   if (route === 'now') page = <NowPage

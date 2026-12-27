@@ -28,10 +28,10 @@ describe('type-safe sync API client', () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
       new Response(JSON.stringify({ receipts: [], latestCursor: 0 })),
     );
-    await createApiClient({ fetch: fetchMock }).pushOperations([]);
+    await createApiClient({ fetch: fetchMock, now: () => 1_782_864_000_000.4 }).pushOperations([]);
     expect(fetchMock).toHaveBeenCalledWith('/api/sync/push', expect.objectContaining({
       credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-Device-Time': '1782864000000' },
       body: JSON.stringify({ operations: [] }),
     }));
   });

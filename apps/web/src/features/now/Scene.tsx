@@ -1,9 +1,9 @@
 import { useEffect, useRef, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { useLinger } from '../../components/use-linger';
-import { AMBIENT_SOUNDS, useMotions, type AmbientKind, type AmbientMix } from '../timer/ambient';
+import { AMBIENT_SOUNDS, useMotions, type AmbientKind, type AmbientMix, type Motion } from '../timer/ambient';
 import type { Find } from './finds';
 import type { SceneryId } from './scenery';
-import { Campfire, CloudShape, FindArt, Hills, Seal, WindLines } from './SeaArt';
+import { Campfire, CloudShape, Hills, LiveFind, LiveSeal, Rain, Ripples, Swell, WindLines } from './SeaArt';
 import { useSun, type Sky } from './use-sun';
 
 const FADE_MS = 1_200;
@@ -54,33 +54,73 @@ function poseOf(element: Element): Keyframe {
 }
 /** From where a part was to where it belongs now, so that nothing jumps when a sound starts or stops. */
 function settle(element: Element, before: Keyframe) {
-  element.animate([before, {}], { duration: SETTLE_MS, easing: 'ease-in-out' });
+  return element.animate([before, {}], { duration: SETTLE_MS, easing: 'ease-in-out' });
 }
 
 /** Moves the sea, what floats on it and the wind with the recordings that are playing. */
 function useRides(root: RefObject<HTMLDivElement | null>, shown: string) {
   const motions = useMotions();
+  const rides = useRef(new Map<Element, { motion: Motion; animation: Animation }>());
   useEffect(() => {
-    if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return undefined;
-    const rides = [...root.current?.querySelectorAll<HTMLElement | SVGElement>('[data-ride]') ?? []].flatMap((element) => {
-      const [kind, frame] = RIDES[element.dataset.ride as keyof typeof RIDES];
+    const running = rides.current;
+    return () => {
+      running.forEach(({ animation }) => animation.cancel());
+      running.clear();
+    };
+  }, []);
+  useEffect(() => {
+    const running = rides.current;
+    const reduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const frames = new Map<keyof typeof RIDES, Keyframe[]>();
+    // Keep existing rides in phase when another recording starts or stops.
+    // Read all current poses before changing any animation.
+    const changes: (() => void)[] = [];
+    for (const [element, ride] of running) {
+      if (!root.current?.contains(element) || reduced) {
+        ride.animation.cancel();
+        running.delete(element);
+      }
+    }
+    if (reduced) return;
+    for (const element of root.current?.querySelectorAll<HTMLElement | SVGElement>('[data-ride]') ?? []) {
+      const name = element.dataset.ride as keyof typeof RIDES;
+      const [kind, frame] = RIDES[name];
       const motion = motions.get(kind);
-      if (!motion || !element.animate) return [];
+      const previous = running.get(element);
+      if (!element.animate || previous?.motion === motion) continue;
       const before = poseOf(element);
-      const frames = motion.strength.map(frame);
-      const ride = element.animate([...frames, frames[0]!], { duration: motion.seconds * 1_000, iterations: Infinity });
-      ride.currentTime = motion.at() * 1_000;
-      settle(element, before);
-      return [{ element, ride }];
-    });
+      changes.push(() => {
+        previous?.animation.cancel();
+        running.delete(element);
+        if (motion && motion.strength.length) {
+          let loop = frames.get(name);
+          if (!loop) {
+            loop = motion.strength.map(frame);
+            loop.push(loop[0]!);
+            frames.set(name, loop);
+          }
+          const keyframes = loop;
+          const start = () => {
+            const animation = element.animate(keyframes, { duration: motion.seconds * 1_000, iterations: Infinity });
+            animation.currentTime = motion.at() * 1_000;
+            running.set(element, { motion, animation });
+            return animation;
+          };
+          const first = start();
+          // Two animations of one property run on the main thread, and the longer one would stay
+          // there after the other is over. A new one can run on the graphics chip from then on.
+          settle(element, before).onfinish = () => {
+            if (running.get(element)?.animation !== first) return;
+            first.cancel();
+            start();
+          };
+        } else settle(element, before);
+      });
+    }
+    changes.forEach((change) => change());
     const thunder = motions.get('thunder');
     if (thunder) root.current?.querySelector('.scene__flash i')?.getAnimations?.()
       .forEach((animation) => { animation.currentTime = thunder.at() * 1_000; });
-    return () => rides.forEach(({ element, ride }) => {
-      const before = poseOf(element);
-      ride.cancel();
-      settle(element, before);
-    });
   }, [motions, root, shown]);
 }
 
@@ -119,22 +159,22 @@ export function Scene({ sounds = QUIET, still = false, finds = [], hidden = NOTH
     <Weather volume={sounds.brown} name="rings"><i /><i /><i /></Weather>
     <div className="scene__disc"><i /><i /><i /></div>
     {hidden.has('hills') ? null : <Hills />}
-    <div className="scene__swell scene__swell--far" data-ride="swell"><i data-rate="waves" /></div>
+    <Swell far />
     {onSea.map((find) => <div
       key={find.id}
       className={`find find--${find.id}${find === arrived ? ' find--new' : ''}`}
       data-ride={FLOATING.has(find.id) ? 'float' : undefined}
-    ><FindArt id={find.id} /></div>)}
+    ><LiveFind id={find.id} /></div>)}
     <Weather volume={sounds.fire} name="fire" ride="float"><Campfire /></Weather>
-    {hidden.has('seal') ? null : <div className={sky === 'rest' ? 'find find--seal find--hop' : 'find find--seal'} data-ride="float"><Seal asleep={asleep} /></div>}
+    {hidden.has('seal') ? null : <div className={sky === 'rest' ? 'find find--seal find--hop' : 'find find--seal'} data-ride="float"><LiveSeal asleep={asleep} /></div>}
     <Weather volume={sounds.wind} name="wind"><WindLines /></Weather>
     <Weather volume={sounds.white} name="mist"><i /><i /><i /></Weather>
     <Weather volume={sounds.crickets} name="fireflies">{FIREFLIES.map(([x, y, round], index) => <i
       key={x}
       style={{ left: `${x}%`, top: `${y}%`, '--round': `${round}s`, '--nth': index } as CSSProperties}
     />)}</Weather>
-    <Weather volume={sounds.rain} name="rain"><i data-rate="rain" /><i data-rate="rain" /><i data-rate="rain" /></Weather>
-    <div className="scene__swell" data-ride="swell"><i data-rate="waves" /></div>
+    <Weather volume={sounds.rain} name="rain"><Rain /></Weather>
+    <Swell />
   </div>;
 }
 
@@ -143,7 +183,7 @@ export function Water({ sounds = QUIET, still = false }: { sounds?: AmbientMix; 
   const root = useRates(sounds);
   return <>
     <div ref={root} className={still ? 'water scene--still' : 'water'} style={volumesOf(sounds)} aria-hidden="true">
-      <i className="water__ripples" data-rate="waves" /><i className="water__ripples" data-rate="waves" />
+      <Ripples /><Ripples />
       <Weather volume={sounds.rain} name="drops">{Array.from({ length: 12 }, (_, index) => <i
         key={index}
         style={{ left: `${(index * 37 + 9) % 96}%`, top: `${(index * 53 + 14) % 88}%`, '--nth': index } as CSSProperties}

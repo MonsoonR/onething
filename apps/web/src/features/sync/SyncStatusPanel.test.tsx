@@ -62,6 +62,7 @@ describe('synchronization status UI', () => {
     const status = new SyncStatusStore();
     const manualSync = vi.fn(async () => undefined);
     const onViewIssues = vi.fn();
+    const onDismiss = vi.fn();
     database = createSyncDatabase(`mobile-sync-notice-${crypto.randomUUID()}`);
     const runtime = new AppRuntime({
       database,
@@ -73,7 +74,7 @@ describe('synchronization status UI', () => {
     await runtime.ready();
     const user = userEvent.setup();
     const view = render(<RuntimeProvider runtime={runtime}><SyncNotice
-      rejectedCount={0} conflictCount={0} onViewIssues={onViewIssues}
+      rejectedCount={0} conflictCount={0} onViewIssues={onViewIssues} onDismiss={onDismiss}
     /></RuntimeProvider>);
 
     for (const phase of ['idle', 'syncing', 'synced'] as const) {
@@ -88,16 +89,18 @@ describe('synchronization status UI', () => {
 
     status.update({ phase: 'synced' });
     view.rerender(<RuntimeProvider runtime={runtime}><SyncNotice
-      rejectedCount={0} conflictCount={2} onViewIssues={onViewIssues}
+      rejectedCount={0} conflictCount={2} onViewIssues={onViewIssues} onDismiss={onDismiss}
     /></RuntimeProvider>);
     await waitFor(() => expect(screen.getByText('有记录需要确认')).toBeTruthy());
     await user.click(screen.getByRole('button', { name: '查看' }));
     expect(onViewIssues).toHaveBeenCalledTimes(1);
 
     view.rerender(<RuntimeProvider runtime={runtime}><SyncNotice
-      rejectedCount={1} conflictCount={0} onViewIssues={onViewIssues}
+      rejectedCount={1} conflictCount={0} onViewIssues={onViewIssues} onDismiss={onDismiss}
     /></RuntimeProvider>);
-    await waitFor(() => expect(screen.getByText('同步暂时失败')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('有改动没能保存')).toBeTruthy());
+    await user.click(screen.getByRole('button', { name: '知道了' }));
+    expect(onDismiss).toHaveBeenCalledTimes(1);
 
     view.unmount();
     release();

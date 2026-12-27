@@ -9,7 +9,7 @@ import { createDailyTaskService } from '../services/daily-tasks';
 import { StaleVersionError } from '../services/errors';
 import { createSettingsService } from '../services/settings';
 import { createTaskService } from '../services/tasks';
-import { createTimerService } from '../services/timer';
+import { createTimerService, type TimerStep } from '../services/timer';
 import {
   StaleTimerVersionError,
   TimerError,
@@ -39,6 +39,21 @@ interface StoredReceipt {
   error_code: string | null;
   error_message: string | null;
 }
+
+type TimerOperation = Extract<SyncOperation, { entityType: 'activeTimer' }>;
+type TimerStart = Extract<TimerOperation, { operationType: 'timerStart' }>;
+
+export interface PushContext {
+  /** What the clock of the device showed when it sent the operations. */
+  deviceNow?: number | undefined;
+  /** The operations that the device sent after this one. */
+  later?: readonly SyncOperation[];
+}
+
+/** Refusals that only say that the server has moved on since the device went offline. */
+const MOVED_ON = new Set([
+  'TIMER_ALREADY_ACTIVE', 'STALE_VERSION', 'INVALID_DAILY_TASK_STATE',
+]);
 
 const defaultWriteReceipt = (
   sqlite: Database.Database,
@@ -142,6 +157,7 @@ export function createSyncProcessor(deps: ProcessorDependencies) {
     operation: SyncOperation,
     userId: string,
     deviceId: string,
+    { deviceNow, later = [] }: PushContext,
   ) => {
     if (operation.entityType === 'focusSession')
       return rejected(
@@ -152,6 +168,9 @@ export function createSyncProcessor(deps: ProcessorDependencies) {
       );
 
     if (operation.entityType === 'activeTimer') {
+      const at = occurredAt(operation, deviceNow);
+      const end = later.find((next) => next.entityId === operation.entityId &&
+        next.operationType === 'timerExit');
       try {
         if (operation.operationType === 'timerStart') {
           if (operation.baseVersion !== 0)
@@ -167,7 +186,7 @@ export function createSyncProcessor(deps: ProcessorDependencies) {
             dailyTaskVersion: operation.payload.dailyTaskVersion,
             phase: operation.payload.phase,
             plannedSeconds: operation.payload.plannedSeconds,
-          });
+          }, at, end && occurredAt(end, deviceNow));
           if (result.outcome === 'existing' && result.timer.id !== operation.entityId)
             return rejected(
               operation,
@@ -181,13 +200,13 @@ export function createSyncProcessor(deps: ProcessorDependencies) {
           const result = timer.pauseTimer(userId, operation.entityId, {
             expectedVersion: operation.baseVersion,
             reason: operation.payload.reason,
-          });
+          }, at);
           return applied(operation, result.timer.version);
         }
         if (operation.operationType === 'timerResume') {
           const result = timer.resumeTimer(userId, operation.entityId, {
             expectedVersion: operation.baseVersion,
-          });
+          }, at);
           return applied(operation, result.timer.version);
         }
         if (operation.operationType === 'timerComplete')
@@ -198,7 +217,7 @@ export function createSyncProcessor(deps: ProcessorDependencies) {
           timer.exitTimer(userId, operation.entityId, {
             expectedVersion: operation.baseVersion,
             reason: operation.payload.reason,
-          });
+          }, at);
         const version = timer.getTimerVersion(userId, operation.entityId);
         if (version === null) throw new TimerError('TIMER_NOT_ACTIVE');
         return applied(operation, version);
@@ -497,11 +516,45 @@ export function createSyncProcessor(deps: ProcessorDependencies) {
     }
   };
 
+  /**
+   * When the device did something, in server time. Only the time that has passed on the
+   * device since then counts, so its clock may be wrong. Unknown for older clients.
+   */
+  const occurredAt = (operation: SyncOperation, deviceNow: number | undefined) =>
+    deviceNow === undefined ? undefined
+      : deps.now().getTime() - Math.max(0, deviceNow - Date.parse(operation.createdAt));
+
+  /** A refused start may belong to a session that was over before the device came back. */
+  const recordPast = (
+    start: TimerStart,
+    userId: string,
+    { deviceNow, later = [] }: PushContext,
+  ) => {
+    const at = occurredAt(start, deviceNow);
+    if (at === undefined) return null;
+    const operations = later.filter((next): next is TimerOperation =>
+      next.entityType === 'activeTimer' && next.entityId === start.entityId);
+    const steps = operations.flatMap((next): TimerStep[] => next.operationType === 'timerStart' ? [] : [{
+      type: next.operationType,
+      at: occurredAt(next, deviceNow)!,
+      reason: 'reason' in next.payload ? next.payload.reason : null,
+    }]);
+    if (steps.length !== operations.length) return null;
+    const version = timer.recordPastSession(userId, {
+      id: start.entityId,
+      dailyTaskId: start.payload.dailyTaskId,
+      phase: start.payload.phase,
+      plannedSeconds: start.payload.plannedSeconds,
+    }, at, steps);
+    return version === null ? null : operations;
+  };
+
   return {
     process(
       operation: SyncOperation,
       userId: string,
       deviceId: string,
+      context: PushContext = {},
     ): OperationReceipt {
       const transaction = deps.sqlite.transaction(() => {
         const existing = deps.sqlite
@@ -512,11 +565,22 @@ export function createSyncProcessor(deps: ProcessorDependencies) {
         if (existing) return stored(operation.operationId, existing);
         let result;
         try {
-          result = dispatch(operation, userId, deviceId);
+          result = dispatch(operation, userId, deviceId, context);
         } catch (error) {
           if (error instanceof TimerError)
             result = rejected(operation, null, error.code, error.message);
           else throw error;
+        }
+        if (result.status === 'rejected' && MOVED_ON.has(result.errorCode) &&
+            operation.entityType === 'activeTimer' && operation.operationType === 'timerStart') {
+          const steps = recordPast(operation, userId, context);
+          if (steps) {
+            result = applied(operation, 1);
+            // The whole session is recorded, so what follows is already done when its turn comes.
+            steps.forEach((step, index) => writeReceipt(deps.sqlite, {
+              ...applied(step, index + 2), userId, deviceId, processedAt: deps.now().getTime(),
+            }));
+          }
         }
         writeReceipt(deps.sqlite, {
           ...result,

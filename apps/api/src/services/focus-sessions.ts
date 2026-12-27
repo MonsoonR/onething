@@ -70,6 +70,7 @@ export interface NewFocusSession {
   effectiveSeconds: number;
   startedAt: number;
   endedAt: number;
+  recordedAt: number;
   result: 'completed' | 'interrupted';
   interruptionReason: string | null;
 }
@@ -85,7 +86,7 @@ export function insertFocusSession(
   ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,NULL)`).run(
     input.id,input.userId,input.dailyTaskId,input.taskTitle,input.subject,
     input.phase,input.plannedSeconds,input.effectiveSeconds,input.startedAt,
-    input.endedAt,input.result,input.interruptionReason,input.endedAt,input.endedAt,
+    input.endedAt,input.result,input.interruptionReason,input.recordedAt,input.recordedAt,
   );
   const session = getFocusSession(sqlite, input.userId, input.id);
   if (!session) throw new Error('Focus session insert failed');

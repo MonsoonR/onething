@@ -16,6 +16,11 @@ export function prepareSound(): void {
   } catch { /* Sound is optional. */ }
 }
 
+/** The system can suspend sound while the screen is locked. Once allowed, it may go on without a new gesture. */
+export function resumeSound(): void {
+  if (context && document.visibilityState === 'visible') prepareSound();
+}
+
 /** The shared context, made on demand; it stays silent until a user gesture. */
 export function soundContext(): AudioContext | null {
   if (!context || context.state === 'closed') try { context = new AudioContext(); } catch { return null; }

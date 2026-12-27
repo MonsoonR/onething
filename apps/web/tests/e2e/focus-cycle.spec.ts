@@ -13,13 +13,17 @@ test('a focus session ends on any page, rings, and rolls into one shared break',
       return start.apply(this, args);
     };
   });
-  const contextB = await browser.newContext();
+  const contextB = await browser.newContext({ hasTouch: true, viewport: { width: 1280, height: 800 } });
   const a = await login(await contextA.newPage());
   const cues = () => a.evaluate(() => (window as unknown as { rings: number[] }).rings);
   const b = await login(await contextB.newPage());
 
   await open(a, 'settings');
+  const presets = a.getByRole('group', { name: '默认计时模式' });
+  const previous = await presets.locator('input:checked').inputValue();
   await a.getByRole('radio', { name: '自定义' }).check({ force: true });
+  const priorFocus = await a.getByLabel('自定义专注分钟').inputValue();
+  const priorBreak = await a.getByLabel('自定义短休息分钟').inputValue();
   await a.getByLabel('自定义专注分钟').fill('1');
   await a.getByLabel('自定义短休息分钟').fill('3');
   await a.getByRole('button', { name: '保存设置' }).click();
@@ -36,6 +40,16 @@ test('a focus session ends on any page, rings, and rolls into one shared break',
   await a.keyboard.press('Enter');
   await sync(b);
   await expect(b.getByRole('timer')).toBeVisible();
+  await expect(b.locator('html')).toHaveAttribute('data-touch', '');
+  await b.getByRole('button', { name: /^氛围：/ }).click();
+  await expect(b.locator('.panel')).toBeVisible();
+  expect(await b.locator('.now').evaluate((el) => getComputedStyle(el).transitionDuration)).toBe('0s');
+  await b.keyboard.press('Escape');
+  await b.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await contextB.setOffline(true);
 
   // The original app only recorded a session while the timer page was open.
   await open(a, 'review');
@@ -46,8 +60,19 @@ test('a focus session ends on any page, rings, and rolls into one shared break',
   await open(a, 'now');
   await expect(a.getByText('休息一下')).toBeVisible();
   await expect(a.getByText('海上多了一条小船')).toBeVisible();
-  await sync(b);
+  // Tablet sounded while locked, but could not upload its completion. Unlock
+  // without visiting settings, refreshing or manually syncing.
+  await expect(b.getByText('本次专注已到点')).toBeVisible();
+  await expect(b.getByRole('timer')).toHaveCount(0);
+  await contextB.setOffline(false);
+  await b.evaluate(() => {
+    Reflect.deleteProperty(document, 'visibilityState');
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
   await expect(b.getByText('休息一下')).toBeVisible();
+  await open(b, 'review');
+  await expect(b.locator('.timeline li').filter({ hasText: '一分钟专注' })).toHaveCount(1);
+  await open(b, 'now');
   for (const page of [a, b])
     await expect(page.getByText('需要确认计时器状态')).toHaveCount(0);
 
@@ -59,6 +84,14 @@ test('a focus session ends on any page, rings, and rolls into one shared break',
   await expect(a.locator('.today')).toContainText('回电话');
   await sync(b);
   await expect(b.getByRole('timer')).toHaveCount(0);
+  // Other viewport projects share this test account and expect the original preset.
+  await open(a, 'settings');
+  await a.getByLabel('自定义专注分钟').fill(priorFocus);
+  await a.getByLabel('自定义短休息分钟').fill(priorBreak);
+  await presets.locator(`input[value="${previous}"]`).check({ force: true });
+  await a.getByRole('button', { name: '保存设置' }).click();
+  await expect(a.getByText('设置已保存')).toBeVisible();
+  await sync(a);
   await contextA.close();
   await contextB.close();
 });

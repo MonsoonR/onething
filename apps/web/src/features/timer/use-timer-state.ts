@@ -88,9 +88,13 @@ export function useTimerState(
       if (document.visibilityState === 'visible') update();
     };
     document.addEventListener('visibilitychange', visible);
+    window.addEventListener('pageshow', visible);
+    window.addEventListener('focus', visible);
     return () => {
       window.clearInterval(interval);
       document.removeEventListener('visibilitychange', visible);
+      window.removeEventListener('pageshow', visible);
+      window.removeEventListener('focus', visible);
     };
   }, []);
 

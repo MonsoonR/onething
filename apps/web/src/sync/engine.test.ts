@@ -22,6 +22,7 @@ import {
   USER_B,
 } from '../test/fixtures';
 import { AuthRequiredError, NetworkError } from './errors';
+import { applyPullPage } from './apply-changes';
 import { OfflineOperationQueue } from './queue';
 import { SyncEngine } from './engine';
 
@@ -71,6 +72,209 @@ describe('synchronization engine', () => {
     engine = new SyncEngine({ database, api, now: () => new Date(NOW) });
   });
   afterEach(async () => database.deleteDatabaseForTests());
+
+  it('retires a late completion receipt when a remote device already supplied the deletion', async () => {
+    await applyPullPage(database, USER_A, {
+      changes: [{ cursor: 1, entityType: 'activeTimer', entityId: TIMER_ID,
+        version: 1, changeType: 'upsert', payload: activeTimer(), changedAt: NOW }],
+      nextCursor: 1, hasMore: false,
+    });
+    const op = await queue.completeTimerOnce(TIMER_ID);
+    await applyPullPage(database, USER_A, {
+      changes: [{ cursor: 2, entityType: 'activeTimer', entityId: TIMER_ID,
+        version: 2, changeType: 'delete', payload: null, changedAt: NOW }],
+      nextCursor: 2, hasMore: false,
+    });
+    expect((await database.operations.get(op.sequence!))?.state).toBe('pending');
+    api.pushes.push({ receipts: [receipt(op.operationId, 'duplicate', 2)], latestCursor: 2 });
+    await engine.requestAutomaticSync();
+    expect(await database.operations.count()).toBe(0);
+    expect(engine.status.getSnapshot().phase).toBe('synced');
+  });
+
+  it('accepts a completion when the tablet saw the active timer before its pull replica', async () => {
+    api.timers.push({
+      data: { timer: activeTimer(), serverTime: NOW },
+      requestStartedAt: Date.parse(NOW) - 10, requestEndedAt: Date.parse(NOW) + 10,
+    });
+    await engine.start();
+    const op = await queue.completeTimerOnce(TIMER_ID);
+    api.pushes.push({ receipts: [receipt(op.operationId, 'applied', 2)], latestCursor: 2 });
+    api.pulls.push({
+      changes: [
+        { cursor: 1, entityType: 'activeTimer', entityId: TIMER_ID,
+          version: 1, changeType: 'upsert', payload: activeTimer(), changedAt: NOW },
+        { cursor: 2, entityType: 'activeTimer', entityId: TIMER_ID,
+          version: 2, changeType: 'delete', payload: null, changedAt: NOW },
+      ],
+      nextCursor: 2, hasMore: false,
+    });
+    await engine.requestAutomaticSync();
+    expect(engine.status.getSnapshot().phase).toBe('synced');
+    expect(await database.operations.count()).toBe(0);
+    expect((await database.timerCache.get(USER_A))?.projectedTimer).toBeNull();
+  });
+
+  it('retries a suspended sync after unlocking and reuses the same completion id', async () => {
+    let now = Date.parse(NOW);
+    const entered = deferred<void>();
+    const sent: string[] = [];
+    const original = api.pushOperations.bind(api);
+    engine = new SyncEngine({ database, now: () => new Date(now), api: {
+      getCurrentSession: () => api.getCurrentSession(),
+      listConflicts: () => api.listConflicts(),
+      getConflict: (id) => api.getConflict(id),
+      pullChanges: (cursor) => api.pullChanges(cursor),
+      getTimer: () => api.getTimer(),
+      pushOperations: (operations, signal) => {
+        sent.push(operations[0]!.operationId);
+        if (sent.length > 1) return original(operations);
+        entered.resolve();
+        return new Promise((_, reject) => {
+          signal?.addEventListener('abort', () => reject(new NetworkError()));
+        });
+      },
+    } });
+    api.timers.push({
+      data: { timer: activeTimer(), serverTime: NOW },
+      requestStartedAt: now - 10, requestEndedAt: now + 10,
+    });
+    api.pulls.push({
+      changes: [{ cursor: 1, entityType: 'activeTimer', entityId: TIMER_ID,
+        version: 1, changeType: 'upsert', payload: activeTimer(), changedAt: NOW }],
+      nextCursor: 1, hasMore: false,
+    });
+    await engine.start();
+    const op = await queue.completeTimerOnce(TIMER_ID);
+    api.pushes.push({ receipts: [receipt(op.operationId, 'duplicate', 2)], latestCursor: 2 });
+    api.pulls.push({
+      changes: [{ cursor: 2, entityType: 'activeTimer', entityId: TIMER_ID,
+        version: 2, changeType: 'delete', payload: null, changedAt: NOW }],
+      nextCursor: 2, hasMore: false,
+    });
+    const sleeping = engine.requestAutomaticSync();
+    await entered.promise;
+    now += 60_000;
+    await engine.requestAutomaticSync({ foreground: true });
+    await sleeping;
+    expect(sent).toEqual([op.operationId, op.operationId]);
+    expect(await database.operations.count()).toBe(0);
+    expect((await database.timerCache.get(USER_A))?.projectedTimer).toBeNull();
+    expect(engine.status.getSnapshot().phase).toBe('synced');
+  }, 2500);
+
+  const runningTimerPage = (cursor = 1, value = activeTimer()): PullChangesResponse => ({
+    changes: [{ cursor, entityType: 'activeTimer', entityId: value.id,
+      version: value.version, changeType: 'upsert', payload: value, changedAt: NOW }],
+    nextCursor: cursor, hasMore: false,
+  });
+  const removedTimerPage = (cursor: number, version = 2): PullChangesResponse => ({
+    changes: [{ cursor, entityType: 'activeTimer', entityId: TIMER_ID,
+      version, changeType: 'delete', payload: null, changedAt: NOW }],
+    nextCursor: cursor, hasMore: false,
+  });
+  const refused = (operationId: string, errorCode: string, entityVersion: number | null = null): OperationReceipt => ({
+    operationId, status: 'rejected', entityVersion, conflictId: null, errorCode, errorMessage: errorCode,
+  });
+  const serverTimer = (timer: ReturnType<typeof activeTimer> | null) => ({
+    data: { timer, serverTime: NOW },
+    requestStartedAt: Date.parse(NOW) - 10, requestEndedAt: Date.parse(NOW) + 10,
+  });
+
+  it('retires a break start whose timer another device already supplied', async () => {
+    // Both devices start the same break. This one was queued while the pull was on its way.
+    const start = await queue.startTimer(TIMER_ID, {
+      dailyTaskId: DAILY_ID, dailyTaskVersion: 1, phase: 'short_break', plannedSeconds: 300,
+    });
+    const shared = activeTimer({ phase: 'short_break', plannedSeconds: 300 });
+    await applyPullPage(database, USER_A, runningTimerPage(1, shared));
+    api.pushes.push({ receipts: [receipt(start.operationId, 'applied', 1)], latestCursor: 1 });
+    api.timers.push(serverTimer(shared));
+    await engine.requestAutomaticSync();
+    expect(await database.operations.count()).toBe(0);
+    expect((await database.timerCache.get(USER_A))?.projectedTimer).toEqual(shared);
+  });
+
+  it('retires an exit that both devices made, so the next session can start', async () => {
+    await applyPullPage(database, USER_A, runningTimerPage());
+    const exit = await queue.exitTimer(TIMER_ID, '临时有事');
+    await applyPullPage(database, USER_A, removedTimerPage(2));
+    api.pushes.push({ receipts: [receipt(exit.operationId, 'applied', 2)], latestCursor: 2 });
+    await engine.requestAutomaticSync();
+    expect(await database.operations.count()).toBe(0);
+  });
+
+  it.each([
+    ['TIMER_ALREADY_FINALIZED', null, null],
+    ['STALE_TIMER_VERSION', 2, activeTimer({
+      status: 'paused', pausedAt: '2026-07-13T04:10:00.000Z', version: 2,
+    } as never)],
+    ['TIMER_NOT_ELAPSED', null, activeTimer()],
+  ] as const)('adopts the other device after an automatic completion got %s', async (code, version, now) => {
+    await applyPullPage(database, USER_A, runningTimerPage());
+    const complete = await queue.completeTimerOnce(TIMER_ID);
+    api.pushes.push({ receipts: [refused(complete.operationId, code, version)], latestCursor: 2 });
+    if (!now) api.pulls.push(removedTimerPage(2));
+    else if (now.version > 1) api.pulls.push(runningTimerPage(2, now));
+    api.timers.push(serverTimer(now));
+    await engine.requestAutomaticSync();
+    expect(await database.syncIssues.count()).toBe(0);
+    expect(await database.operations.count()).toBe(0);
+    expect((await database.timerCache.get(USER_A))?.projectedTimer).toEqual(now);
+  });
+
+  it('keeps a refused completion settled until the current timer is known', async () => {
+    await applyPullPage(database, USER_A, runningTimerPage());
+    const complete = await queue.completeTimerOnce(TIMER_ID);
+    api.pushes.push({ receipts: [refused(complete.operationId, 'TIMER_ALREADY_FINALIZED')], latestCursor: 2 });
+    api.pulls.push(new NetworkError());
+    await engine.requestAutomaticSync();
+    // Not offered for completion again, and not pushed twice, while offline.
+    expect((await queue.completeTimerOnce(TIMER_ID)).operationId).toBe(complete.operationId);
+    api.pulls.push(removedTimerPage(2));
+    await engine.requestAutomaticSync();
+    expect(api.pushedBatches).toHaveLength(1);
+    expect(await database.operations.count()).toBe(0);
+  });
+
+  it('drops an automatic break that can no longer start', async () => {
+    const start = await queue.startTimer(TIMER_ID, {
+      dailyTaskId: DAILY_ID, dailyTaskVersion: 1, phase: 'short_break', plannedSeconds: 300,
+    });
+    const other = activeTimer({ id: crypto.randomUUID() });
+    api.pushes.push({ receipts: [refused(start.operationId, 'TIMER_ALREADY_ACTIVE', 1)], latestCursor: 1 });
+    api.pulls.push(runningTimerPage(1, other));
+    api.timers.push(serverTimer(other));
+    await engine.requestAutomaticSync();
+    expect(await database.syncIssues.count()).toBe(0);
+    expect(await database.operations.count()).toBe(0);
+    expect((await database.timerCache.get(USER_A))?.projectedTimer).toEqual(other);
+  });
+
+  it('still explains why a session started offline counts down again', async () => {
+    const start = await queue.startTimer(TIMER_ID, {
+      dailyTaskId: DAILY_ID, dailyTaskVersion: 1, phase: 'focus', plannedSeconds: 1500,
+    });
+    const complete = await queue.completeTimerOnce(TIMER_ID);
+    api.pushes.push({ receipts: [
+      receipt(start.operationId, 'applied', 1), refused(complete.operationId, 'TIMER_NOT_ELAPSED'),
+    ], latestCursor: 1 });
+    api.pulls.push(runningTimerPage());
+    api.timers.push(serverTimer(activeTimer()));
+    await engine.requestAutomaticSync();
+    expect(await database.syncIssues.toArray()).toMatchObject([{ errorCode: 'TIMER_NOT_ELAPSED' }]);
+  });
+
+  it('keeps syncing after a creation is refused with more changes behind it', async () => {
+    await applyPullPage(database, USER_A, upsertTask(1));
+    const add = await queue.addToToday(DAILY_ID, { sourceTaskId: TASK_ID, date: '2026-07-13', sortOrder: 0 });
+    const done = await queue.completeDailyTask(DAILY_ID);
+    api.pushes.push({ receipts: [
+      refused(add.operationId, 'SOURCE_TASK_DELETED'), refused(done.operationId, 'ENTITY_NOT_FOUND'),
+    ], latestCursor: 1 });
+    await engine.requestAutomaticSync();
+    expect(engine.status.getSnapshot()).toMatchObject({ phase: 'synced', pendingCount: 0, rejectedCount: 2 });
+  });
 
   async function createLocalTask(id = TASK_ID) {
     return queue.createTask(id, {

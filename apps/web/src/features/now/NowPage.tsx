@@ -100,7 +100,8 @@ export function NowPage({
   const [lengths, lengthsLeaving] = useLinger(timer || !current ? undefined : true, LEAVE_MS);
   const weather = timer && !resting ? ambient.mix : SILENT;
 
-  const shownPanel = timer?.phase === 'focus' ? panel : null;
+  const completing = timer?.status === 'completing' && !viewModel.reconciliation;
+  const shownPanel = timer?.phase === 'focus' && !ending ? panel : null;
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const press = (event: KeyboardEvent) => {
@@ -138,7 +139,7 @@ export function NowPage({
       <section className="field__body" aria-label={timer ? '当前计时器' : '准备专注'}>
         <p className="field__status" role="status">{status}</p>
         {title ? null : <h1>{allDone ? '今天的事都做完了' : '今天先做哪一件？'}</h1>}
-        {timer
+        {completing ? <p className="field__complete">{resting ? '休息结束' : '本次专注已到点'}</p> : timer
           ? <div className="clock" role="timer" aria-label={`剩余时间 ${clockText}`}>{clockText}</div>
           : current ? <div className="clock">{clockOf(focusSeconds[current.timerPreset])}</div> : null}
         {lengths && current ? <div className={lengthsLeaving ? 'lengths lengths--leaving' : 'lengths'} role="group" aria-label="专注时长" inert={lengthsLeaving}>{(Object.keys(PRESETS) as Preset[]).map((preset) => <button
@@ -188,7 +189,7 @@ export function NowPage({
                     onClick={() => setPanel(mood ? null : 'sound')}
                   />}
                 />
-                {panel ? <div className={`panel panel--${mood ? 'mood' : panel}`}>
+                {shownPanel ? <div className={`panel panel--${mood ? 'mood' : panel}`}>
                   <header>{mood ? <div className="tabs" role="group" aria-label="氛围">{([['sound', '声音'], ['scenery', '海面']] as const).map(([key, name]) => <button
                     key={key}
                     type="button"

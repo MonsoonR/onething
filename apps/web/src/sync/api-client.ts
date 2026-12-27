@@ -208,7 +208,8 @@ export function createApiClient(
       request('/api/sync/push', PushOperationsResponseSchema, {
         method: 'POST',
         ...signalInit(signal),
-        headers: { 'Content-Type': 'application/json' },
+        // With it the server knows how long ago each of these happened, even if this clock is wrong.
+        headers: { 'Content-Type': 'application/json', 'X-Device-Time': String(Math.round(now())) },
         body: JSON.stringify({ operations }),
       }),
     pullChanges: (cursor, limit, signal) =>

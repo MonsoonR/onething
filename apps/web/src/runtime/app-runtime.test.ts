@@ -98,6 +98,25 @@ describe('application runtime lifecycle', () => {
     expect(close).toHaveBeenCalledTimes(1);
   });
 
+  it('opens the local replica when the network never answers', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(AbortSignal.abort());
+    const existing = createSyncDatabase(`runtime-silent-${crypto.randomUUID()}`);
+    databases.push(existing);
+    await existing.open();
+    await existing.setActiveUser(USER_A);
+    existing.close();
+    const setup = runtimeWith(existing, ((signal?: AbortSignal) => new Promise((_, reject) => {
+      if (signal?.aborted) reject(new NetworkError());
+    })) as never);
+    const release = setup.runtime.acquire();
+    await setup.runtime.ready();
+    expect(setup.runtime.getSnapshot()).toMatchObject({ authMode: 'offline', activeUserId: USER_A });
+    expect(setup.scheduler.start).toHaveBeenCalledTimes(1);
+    timeout.mockRestore();
+    release();
+    await setup.runtime.closed();
+  });
+
   it('opens an existing active replica offline but blocks offline first login', async () => {
     const existing = createSyncDatabase(`runtime-offline-${crypto.randomUUID()}`);
     databases.push(existing);

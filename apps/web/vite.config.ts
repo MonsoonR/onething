@@ -57,14 +57,14 @@ const woff2Only = {
     ? code.replace(/, url\([^)]*\.woff\) format\('woff'\)/g, '') : undefined,
 };
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   base: '/',
   build: {
-    target: 'esnext',
+    target: mode === 'mobile' ? 'chrome105' : 'esnext',
     emptyOutDir: true,
     // The content security policy allows fonts from this site only, not inline ones.
     assetsInlineLimit: (file) => file.endsWith('.woff2') ? false : undefined,
   },
-  plugins: [woff2Only, react(), VitePWA(pwaOptions)],
+  plugins: [woff2Only, react(), VitePWA({ ...pwaOptions, disable: mode === 'mobile' })],
   ...(apiProxy ? { server: { proxy: apiProxy }, preview: { proxy: apiProxy } } : {}),
-});
+}));

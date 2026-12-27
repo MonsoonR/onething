@@ -50,6 +50,7 @@ export interface AppRuntimeDependencies {
 }
 
 type Listener = () => void;
+const START_TIMEOUT_MS = 6_000;
 
 export class AppRuntime {
   readonly database: SyncDatabase;
@@ -243,7 +244,8 @@ export class AppRuntime {
     });
     if (metadata?.authState !== 'required') {
       try {
-        const session = await this.api.getCurrentSession();
+        // A network that never answers must not keep the app, and its sync, from starting.
+        const session = await this.api.getCurrentSession(AbortSignal.timeout(START_TIMEOUT_MS));
         await this.activateSession(session);
       } catch (error) {
         if (error instanceof AuthRequiredError) {
