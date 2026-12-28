@@ -20,10 +20,7 @@ services:
     environment:
       DOMAIN: ${DOMAIN:?set DOMAIN in .env}
       CADDY_EMAIL: ${CADDY_EMAIL:?set CADDY_EMAIL in .env}
-    ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
+    # No host ports in the base file. A missing overlay must never take over 80/443.
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ${CADDY_DATA_DIR:-./caddy-data}:/data

@@ -18,6 +18,9 @@ caddy-config
 *.key
 .maintenance.lock
 .compose-installed
+.env.install.*
+compose.override.yml
+Caddyfile.traefik
 .local-data
 **/.env*
 **/*.sqlite*

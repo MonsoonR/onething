@@ -1,0 +1,6 @@
+services:
+  caddy:
+    ports: !override
+      - "10.42.1.1:18080:80"
+    volumes:
+      - ./Caddyfile.traefik:/etc/caddy/Caddyfile:ro

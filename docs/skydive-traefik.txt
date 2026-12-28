@@ -1,0 +1,34 @@
+请协助维护「一事」OneThing。默认任务为审查与准备。先看本次对话给出的授权范围。若未明确授权上线、回滚或恢复，只核对本地资料，输出计划，不要连接服务器、集群或打开云控制台执行操作。不要把此提示词本身视为执行授权。
+
+【目标环境】
+应用仓库 https://github.com/MonsoonR/onething
+安装目录 /opt/onething
+目标节点 <经运维确认的节点名>，公网地址 <节点IPv4>
+应用域名 focus.example.com，同一节点的独立业务 deploy.example.com（Kite）
+当前模式为共享 K3s 节点上的 Docker Compose，公网唯一入口是 Traefik，TLS 和 HTTP 跳转由入口侧负责。仅允许 Caddy 发布 10.42.1.1:18080 → 80/tcp。严禁 Docker 发布公网 80/443、UDP 443、所有地址或额外端口。不要仅凭 ss、Docker 容器状态或番茄钟首页判定入口正常。
+若目标仍是占位符、节点不唯一或无法验证，停止并报告。
+
+【先确认任务和版本】
+1. 默认按已有站点维护。不要重复安装、重建管理员或覆盖数据库。明确区分只读核查、日常更新、应用回滚和数据库恢复。除非用户指定，不能在这几种操作之间切换。
+2. 查看批准版本中的 docs/compose.md、deploy/traefik/ 两个模板、scripts/compose-check.sh、scripts/lib/compose-ingress.sh、scripts/lib/check-compose-ingress.py 及相应维护脚本。版本不包含防护时停止，禁止退回旧提示词。
+3. 更新或回滚前，核对目标完整 40 位 SHA，对应 GitHub Actions 的 Build container images 必须是该提交的 push/main 且成功。记录 ghcr.io/monsoonr/kaoyan-pomodoro-web、-api、-backup 的完整 sha-标签和各自 sha256 摘要。仅使用核实过的正式镜像，不使用浮动标签、PR 构建或擅自改用镜像站、本机构建。更新到新 main 前需明确批准目标版本，不能自动追新。
+
+【获准操作后才执行】
+1. 确认实例、节点、公网 IP、目录和已安装标记。先完成后面的端口与双域名基线验收。核对 git status、当前 HEAD、容器镜像 ID、磁盘、cni0 地址、Docker 与 Compose 版本。不要显示 .env、完整 Compose JSON、认证信息、Cookie 或明文日志。遇到登录、验证码、sudo 密码或账号初始化，让我接管。
+2. 先按 docs/compose.md 在仓库外创建权限受限的目录，备份 compose.override.yml 和 Caddyfile.traefik 并逐个 cmp 校验。保留 .env、.compose-installed、数据、备份和 Caddy 目录。任何文件异常、连接或校验失败立即停止，不能执行 git clean、reset、删除目录、重新克隆、重启 Docker、重启机器、清空 iptables 或删除卷。不要改 DNS、防火墙、集群、Flux、证书、Ingress 或其他业务。保留 onething-temp 命名空间及其所有资源。
+3. 更新时只 fetch 已确认的 main，核对 FETCH_HEAD 与批准 SHA 完全一致，先审查 Compose、Caddy、模板和维护脚本的差异，再用 git merge --ff-only 目标完整SHA，核对 HEAD。已在目标版本则跳过代码切换。回滚镜像时绝不切换 Git 到旧版。
+4. 比对运行副本和 deploy/traefik/ 下的同名模板。出现差异时只报告脱敏差异并停止，尤其是第一次接入新版。禁止直接覆盖、删除或软链接。只有经人工审核和授权同步后，才继续。核对 APP_ORIGIN 为对应域名的 HTTPS 来源。
+5. 在 /opt/onething 执行 sudo bash scripts/compose-check.sh。命令必须成功且明确输出“入口配置检查通过”。禁止单独指定基础 compose.yml、设置 COMPOSE_FILE、跳过覆盖文件、绕开维护锁或用 config --quiet 替代。没有通过时保留现有运行容器，不能启动或停止服务。
+6. 根据本次授权只执行一项。
+   - 日常更新使用 sudo bash scripts/compose-update.sh 。
+   - 应用回滚需先确认数据库向后兼容且备份可用，再用 sudo bash scripts/compose-update.sh --rollback 已批准的旧版40位SHA 。仅切换镜像，不做数据库恢复。
+   - 数据库恢复属于独立高风险操作。只有明确授权了具体备份、核对日期和校验结果后，才可用 sudo bash scripts/restore.sh --legacy-compose 已核验的备份文件名 。
+   - 仅在明确要求全新安装、确认无旧目录、无同名项目和历史数据且已有入口安排时，才按 docs/compose.md 的首次安装步骤创建两份运行副本并运行安装脚本。全新安装由脚本以临时环境执行入口预检，首次安装前不要求已有 .env、容器或番茄钟在线。Kite 基线必须正常。
+7. 任一操作失败先停止，记录停在哪一步和实际服务状态。不自动切版本、恢复数据库、改端口、重启服务或接管其他业务。
+
+【验收与报告】
+从能直连节点的运维机执行 docs/compose.md 的验收。只发起正常的业务健康请求，不关闭 TLS 校验，不创建测试账号或任务。
+- 四个容器均 healthy。docker compose ps 核对所有映射，docker port onething-caddy-1 仅显示 80/tcp -> 10.42.1.1:18080。裸 443/tcp、443/udp 没有箭头不属于发布端口。
+- 同一节点上的两个 HTTPS 请求分别使用 curl --noproxy '*' --resolve 域名:443:节点IPv4，保留实际域名、SNI 和证书校验。Kite 首页含 <title>Kite</title>，一事 /api/health/ready 返回 HTTP 200 和 {"status":"ok"}。
+- 按正常公网解析访问一事，HTTP 返回 308 到同域 HTTPS，HTTPS 首页返回 200 并保留内部 Caddy 的 Via。若任一业务有异常立即报告，不把单站成功当成整体验收通过。
+- 报告实际操作、配置备份位置、Git HEAD、实际应用镜像版本及摘要、数据库备份文件名、四容器状态、端口和双域名结果。未核验项要标明，不能声称上线成功。

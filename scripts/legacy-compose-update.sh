@@ -23,7 +23,8 @@ backup_state_known=0
 critical_stage=0
 failure_reported=0
 
-compose() { docker compose "$@"; }
+source scripts/lib/compose-ingress.sh
+compose_preflight
 ready_request() {
   compose exec -T api node -e "fetch('http://127.0.0.1:3000/api/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 }
@@ -59,8 +60,7 @@ on_exit() {
 }
 trap on_exit EXIT
 
-echo "WARNING: executing the legacy Docker Compose workflow; current production uses Kubernetes." >&2
-compose config --quiet
+echo "WARNING: executing the legacy build workflow. Use compose-update.sh for published images." >&2
 if compose ps --status running --services backup | grep -qx backup; then backup_was_running=1; fi
 backup_state_known=1
 compose stop backup
@@ -70,6 +70,7 @@ IMAGE_VERSION="$(git rev-parse HEAD)"
 BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 export IMAGE_VERSION BUILD_DATE
 compose build
+compose_preflight
 critical_stage=1
 compose stop api
 compose run --rm --no-deps api node dist/db/migrate.js
