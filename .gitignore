@@ -27,5 +27,8 @@ caddy-config/
 *.sqlite.gz
 .maintenance.lock
 .compose-installed
+/.env.install.*
+/compose.override.yml
+/Caddyfile.traefik
 .smoke-*/
 kaoyan-pomodoro-export-*.json

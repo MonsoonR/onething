@@ -28,10 +28,10 @@ host_re='^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$'
 umask 077
 exec 9>.maintenance.lock
 flock -n 9 || fail "已有安装或恢复操作正在执行。"
-[[ ! -e .compose-installed ]] || fail "已完成安装。日常启动请用 docker compose up -d。"
+[[ ! -e .compose-installed ]] || fail "已完成安装。请按 docs/compose.md 维护。"
 docker compose version >/dev/null
 docker info >/dev/null
-unset DOMAIN APP_ORIGIN CADDY_EMAIL DATA_DIR BACKUP_DIR CADDY_CONFIG_DIR CADDY_DATA_DIR IMAGE_TAG COMPOSE_PROJECT_NAME COMPOSE_FILE
+source scripts/lib/compose-ingress.sh
 settings() {
   printf '%s\n' "COMPOSE_PROJECT_NAME=onething" "DOMAIN=$domain" "APP_ORIGIN=https://$domain" \
     "CADDY_EMAIL=$email" "TZ=Asia/Shanghai" "BACKUP_HOUR=3" "RETENTION_DAYS=30" "IMAGE_TAG=onething"
@@ -41,9 +41,18 @@ if [[ -e .env || -L .env ]]; then
 else
   [[ ! -e data && ! -e backups && ! -e caddy-data && ! -e caddy-config ]] || fail "已存在数据目录，停止首次安装。"
   [[ -z $(docker ps -aq --filter label=com.docker.compose.project=onething) ]] || fail "本机已有同名 Compose 项目，请检查原安装目录。"
-  settings > .env
+  # Check a fresh install before persisting any application configuration.
+  compose_env=$(mktemp .env.install.XXXXXXXX)
+  trap 'rm -f -- "$compose_env"' EXIT
+  settings > "$compose_env"
 fi
-docker compose config --quiet
+compose_preflight
+if [[ $compose_env != .env ]]; then
+  ln -- "$compose_env" .env
+  rm -f -- "$compose_env"
+  trap - EXIT
+  compose_env=.env
+fi
 prepare_dir() {
   local dir=$1 uid=$2
   if [[ ! -e $dir && ! -L $dir ]]; then
@@ -56,24 +65,24 @@ prepare_dir backups 10001
 prepare_dir caddy-data 1000
 prepare_dir caddy-config 1000
 
-docker compose pull caddy
+compose pull caddy
 if (( build )); then
   # Build sequentially to limit peak memory on a small host.
-  for service in "${ONETHING_COMPONENTS[@]}"; do docker compose build "$service"; done
+  for service in "${ONETHING_COMPONENTS[@]}"; do compose build "$service"; done
 else
   revision=$(git rev-parse HEAD)
   pull_release "$registry" "$revision" || { pull_help "$revision"; exit 1; }
   use_release "$registry" "$revision"
 fi
-docker compose up -d --no-build --wait --wait-timeout 150 api web
-account_status() { docker compose exec -T api node dist/cli/account.js status; }
+compose up -d --no-build --wait --wait-timeout 150 api web
+account_status() { compose exec -T api node dist/cli/account.js status; }
 case "$(account_status)" in
-  not-initialized) docker compose exec api node dist/cli/account.js init ;;
+  not-initialized) compose exec api node dist/cli/account.js init ;;
   initialized) echo "已有管理员，跳过初始化。" ;;
   *) fail "无法确认管理员状态，未启动公网入口。" ;;
 esac
 [[ $(account_status) == initialized ]] || fail "管理员尚未创建。"
-docker compose up -d --no-build --wait --wait-timeout 150 backup caddy
-docker compose ps
+compose up -d --no-build --wait --wait-timeout 150 backup caddy
+compose ps
 touch .compose-installed
-echo "本机服务已就绪。请等待 HTTPS 证书签发，访问 https://$domain/api/health/ready 检查外网连通性。"
+echo "本机服务已就绪。请按 docs/compose.md 检查实际端口、Traefik 和两个业务域名。"

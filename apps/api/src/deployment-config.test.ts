@@ -12,7 +12,7 @@ describe('self-hosted deployment configuration', () => {
       expect(script).toContain('prepare_dir ' + entry);
     expect(script).toContain('APP_ORIGIN=https://$domain');
     expect(script).toContain('cmp -s - .env');
-    expect(script).toMatch(/compose config --quiet[\s\S]*up -d .*--wait .*api web[\s\S]*account.js init[\s\S]*account_status\) == initialized[\s\S]*up -d .*--wait .*backup caddy/);
+    expect(script).toMatch(/compose_preflight[\s\S]*up -d .*--wait .*api web[\s\S]*account.js init[\s\S]*account_status\) == initialized[\s\S]*up -d .*--wait .*backup caddy/);
     expect(script).not.toMatch(/kubectl|--password|chmod 777/);
   });
 
@@ -25,15 +25,11 @@ describe('self-hosted deployment configuration', () => {
     expect(script).not.toMatch(/kubectl|:latest/);
   });
 
-  it('preserves the Compose integration topology without Kubernetes coupling', () => {
+  it('publishes nothing without the reviewed Traefik overlay', () => {
     const compose = read('compose.yml');
     expect(compose).not.toMatch(/kubectl|kubernetes/i);
-    expect(compose).toMatch(/caddy:[\s\S]*ports:[\s\S]*"80:80"[\s\S]*"443:443"/);
-    for (const service of ['web', 'api', 'backup']) {
-      const section = compose.split(new RegExp(`^ {2}${service}:`, 'm'))[1]
-        ?.split(/^ {2}\w[\w-]*:/m)[0] ?? '';
-      expect(section).not.toMatch(/^\s+ports:/m);
-    }
+    expect(compose).not.toMatch(/^\s+ports:|network_mode:\s*host/m);
+    expect(read('deploy/traefik/compose.override.yml')).toMatch(/ports: !override\s+- "10\.42\.1\.1:18080:80"/);
     expect((compose.match(/logging: \*bounded-logging/g) ?? [])).toHaveLength(4);
     expect(compose).toContain('max-size: "10m"');
   });
@@ -120,10 +116,20 @@ describe('self-hosted deployment configuration', () => {
   });
 
   it('sets defensive no-store headers for exact and nested API paths', () => {
-    for (const path of ['Caddyfile', 'Caddyfile.test']) {
+    for (const path of ['Caddyfile', 'Caddyfile.test', 'deploy/traefik/Caddyfile.traefik']) {
       const caddy = read(path);
       expect(caddy).toMatch(/@api path \/api \/api\/\*/);
       expect(caddy).toMatch(/header @api Cache-Control "no-store"/);
     }
+  });
+
+  it('keeps the internal proxy aligned with the original headers and one trusted API hop', () => {
+    const internal = read('deploy/traefik/Caddyfile.traefik');
+    expect(internal).toContain('http://{$DOMAIN} {');
+    expect(internal).toContain('trusted_proxies static 10.42.0.0/16');
+    expect(internal).toContain('trusted_proxies_strict');
+    expect(internal).toContain('header_up X-Forwarded-For {client_ip}');
+    expect(internal).toContain('header_up X-Forwarded-Proto https');
+    expect(internal).toContain(read('Caddyfile').split('{$DOMAIN} {')[1]!.split('reverse_proxy @api')[0]!);
   });
 });

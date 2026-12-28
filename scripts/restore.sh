@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
-# Legacy Docker Compose restore only. Kubernetes production restore is always a separate,
-# explicitly reviewed operation and is never invoked by k8s-update.sh.
+# Restore the Compose database. Never run Kubernetes recovery from this script.
 # shellcheck disable=SC2016 # sqlite expressions expand inside the backup container.
 set -Eeuo pipefail
 
 if [[ "${1:-}" != "--legacy-compose" ]]; then
   cat >&2 <<'EOF'
-This restore script controls only the stopped legacy Docker Compose environment.
+This restore script controls only the Traefik-backed Docker Compose environment.
 It is not a Kubernetes production rollback command.
 
 Usage: ./scripts/restore.sh --legacy-compose kaoyan-...sqlite.gz
@@ -36,7 +35,8 @@ backup_was_running=0
 backup_state_known=0
 restore_started=0
 
-compose() { docker compose "$@"; }
+source scripts/lib/compose-ingress.sh
+compose_preflight
 ready_request() {
   compose exec -T api node -e "fetch('http://127.0.0.1:3000/api/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 }
@@ -54,6 +54,10 @@ restore_backup_service() {
   if (( backup_state_known && backup_was_running )); then compose up -d backup; fi
 }
 rollback() {
+  if ! compose_preflight; then
+    echo "ROLLBACK BLOCKED. Check service state and ingress before recovering $pre_name." >&2
+    return 1
+  fi
   echo "Restore failed; rolling back to the verified pre-restore database" >&2
   compose stop api backup >/dev/null 2>&1 || true
   if [[ -n "$pre_name" ]] &&
@@ -64,7 +68,7 @@ rollback() {
   fi
   compose stop api backup >/dev/null 2>&1 || true
   echo "ROLLBACK FAILED. API and backup remain stopped." >&2
-  echo "Restore manually with: docker compose run --rm --no-deps backup /app/scripts/restore-db.sh /backups/$pre_name" >&2
+  echo "Recheck ingress and review the rollback backup before manual recovery: $pre_name" >&2
   return 1
 }
 on_exit() {
@@ -80,7 +84,6 @@ on_exit() {
 }
 trap on_exit EXIT
 
-compose config --quiet
 compose run --rm --no-deps backup /app/scripts/validate-backup.sh "/backups/$name"
 if compose ps --status running --services backup | grep -qx backup; then backup_was_running=1; fi
 backup_state_known=1
@@ -92,6 +95,7 @@ fi
 pre_path="$(compose run --rm --no-deps backup /app/scripts/backup.sh pre-restore | tail -n 1)"
 pre_name="$(basename "$pre_path")"
 compose run --rm --no-deps backup /app/scripts/validate-backup.sh "/backups/$pre_name"
+compose_preflight
 compose stop api
 restore_started=1
 compose run --rm --no-deps backup /app/scripts/restore-db.sh "/backups/$name"

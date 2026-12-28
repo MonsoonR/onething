@@ -41,6 +41,9 @@ jobs:
       - name: Test, including Kubernetes update safety tests
         run: pnpm test
 
+      - name: Check Traefik ingress with the real Compose merge (no containers)
+        run: python3 scripts/tests/compose-ingress.test.py
+
       - name: Build
         run: pnpm build
 
